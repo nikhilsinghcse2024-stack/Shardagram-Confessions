@@ -1,0 +1,288 @@
+{
+  "entities": {
+    "Confession": {
+      "title": "Confession",
+      "description": "Anonymous student confession with moderation metadata. Never stores IP, email, or userId.",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "description": "Sequential confession number (#1, #2, ...)."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 600,
+          "description": "Confession body text."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Crush",
+            "Campus life",
+            "Hostel",
+            "Canteen",
+            "Teachers",
+            "Exams",
+            "Friendship",
+            "Funny",
+            "Regret",
+            "Wholesome",
+            "Other"
+          ]
+        },
+        "mood": {
+          "type": "string",
+          "maxLength": 8,
+          "description": "Optional emoji mood chosen by the submitter."
+        },
+        "pastel": {
+          "type": "string",
+          "enum": ["peach", "lavender", "mint", "butter"]
+        },
+        "replyTo": {
+          "type": "integer",
+          "description": "Optional confession number this entry replies to."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "hidden", "care", "scheduled"]
+        },
+        "scheduledFor": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "relateCount": {
+          "type": "integer"
+        },
+        "reactions": {
+          "type": "object",
+          "description": "Counts for heart, laugh, wow, sad, fire."
+        },
+        "commentCount": {
+          "type": "integer"
+        },
+        "reportCount": {
+          "type": "integer"
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "isSample": {
+          "type": "boolean"
+        },
+        "aiRisk": {
+          "type": "string",
+          "enum": ["ok", "review", "reject"]
+        },
+        "aiReasons": {
+          "type": "array"
+        },
+        "flaggedPhrases": {
+          "type": "array"
+        },
+        "containsPersonalInfo": {
+          "type": "boolean"
+        },
+        "selfHarm": {
+          "type": "boolean"
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "number",
+        "text",
+        "category",
+        "pastel",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "relateCount",
+        "reactions",
+        "commentCount",
+        "reportCount",
+        "isPinned",
+        "isSample",
+        "aiRisk",
+        "aiReasons",
+        "flaggedPhrases",
+        "containsPersonalInfo",
+        "selfHarm"
+      ]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Moderated anonymous comment on an approved confession.",
+      "type": "object",
+      "properties": {
+        "confessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "hidden"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reportCount": {
+          "type": "integer"
+        }
+      },
+      "required": ["confessionId", "text", "status", "createdAt", "reportCount"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User report flagging a confession or comment for moderator review.",
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": ["confession", "comment"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "resolved": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["targetType", "targetId", "reason", "resolved", "createdAt"]
+    },
+    "PublicSettings": {
+      "title": "PublicSettings",
+      "description": "Publicly readable community configuration (sponsor banner, rules, open/paused switch).",
+      "type": "object",
+      "properties": {
+        "sponsorEnabled": { "type": "boolean" },
+        "sponsorLabel": { "type": "string", "maxLength": 80 },
+        "sponsorBrand": { "type": "string", "maxLength": 80 },
+        "sponsorText": { "type": "string", "maxLength": 180 },
+        "sponsorUrl": { "type": "string", "maxLength": 300 },
+        "sponsorLogoUrl": { "type": "string", "maxLength": 300 },
+        "submissionsOpen": { "type": "boolean" },
+        "rateLimitPerHour": { "type": "integer" },
+        "rulesIntro": { "type": "string", "maxLength": 600 },
+        "rulesNeverPost": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sponsorEnabled",
+        "submissionsOpen",
+        "rateLimitPerHour",
+        "rulesIntro",
+        "rulesNeverPost",
+        "updatedAt"
+      ]
+    },
+    "ModerationSettings": {
+      "title": "ModerationSettings",
+      "description": "Admin-only moderation settings including editable banned words.",
+      "type": "object",
+      "properties": {
+        "bannedWords": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bannedWords", "updatedAt"]
+    },
+    "StatsCounter": {
+      "title": "StatsCounter",
+      "description": "Aggregate public wall counters and sequential confession number generator.",
+      "type": "object",
+      "properties": {
+        "nextConfessionNumber": { "type": "integer" },
+        "publishedCount": { "type": "integer" },
+        "reactionsCount": { "type": "integer" },
+        "relatesCount": { "type": "integer" },
+        "totalSubmitted": { "type": "integer" },
+        "totalApproved": { "type": "integer" },
+        "seededSamples": { "type": "boolean" }
+      },
+      "required": [
+        "nextConfessionNumber",
+        "publishedCount",
+        "reactionsCount",
+        "relatesCount",
+        "totalSubmitted",
+        "totalApproved",
+        "seededSamples"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Optional allowlisted admin UID lookup document.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email"]
+    }
+  },
+  "firestore": {
+    "/confessions/{confessionId}": {
+      "schema": { "$ref": "#/entities/Confession" },
+      "description": "Anonymous confessions; public reads approved only, public creates pending/care only."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Anonymous comments; public reads approved only, public creates pending only."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Abuse reports; public can create, only admin can read/update/delete."
+    },
+    "/settings/public": {
+      "schema": { "$ref": "#/entities/PublicSettings" },
+      "description": "Publicly readable settings (sponsor banner, rules, open/paused switch)."
+    },
+    "/settings/moderation": {
+      "schema": { "$ref": "#/entities/ModerationSettings" },
+      "description": "Admin-only banned words list."
+    },
+    "/counters/stats": {
+      "schema": { "$ref": "#/entities/StatsCounter" },
+      "description": "Sequential numbering and live aggregate counters."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Allowlisted admin accounts."
+    }
+  }
+}

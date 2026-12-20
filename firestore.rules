@@ -1,0 +1,381 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Helpers
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Update this email allowlist when adding extra admins (also keep ADMIN_EMAILS env var synced).
+    function isAllowlistedAdminEmail() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'hello.bottlesup@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        isAllowlistedAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'Crush',
+        'Campus life',
+        'Hostel',
+        'Canteen',
+        'Teachers',
+        'Exams',
+        'Friendship',
+        'Funny',
+        'Regret',
+        'Wholesome',
+        'Other'
+      ];
+    }
+
+    function isValidPastel(pastel) {
+      return pastel in ['peach', 'lavender', 'mint', 'butter'];
+    }
+
+    function isValidStatus(status) {
+      return status in ['pending', 'approved', 'rejected', 'hidden', 'care', 'scheduled'];
+    }
+
+    function isValidReactionsMap(r) {
+      return r is map &&
+        r.keys().hasAll(['heart', 'laugh', 'wow', 'sad', 'fire']) &&
+        r.keys().hasOnly(['heart', 'laugh', 'wow', 'sad', 'fire']) &&
+        r.heart is int && r.heart >= 0 && r.heart <= 1000000 &&
+        r.laugh is int && r.laugh >= 0 && r.laugh <= 1000000 &&
+        r.wow is int && r.wow >= 0 && r.wow <= 1000000 &&
+        r.sad is int && r.sad >= 0 && r.sad <= 1000000 &&
+        r.fire is int && r.fire >= 0 && r.fire <= 1000000;
+    }
+
+    function isBoundedStringList(arr, maxSize) {
+      return arr is list && arr.size() <= maxSize && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 240));
+    }
+
+    function isValidConfession(data) {
+      return data.keys().hasAll([
+          'number', 'text', 'category', 'pastel', 'status',
+          'createdAt', 'updatedAt', 'relateCount', 'reactions',
+          'commentCount', 'reportCount', 'isPinned', 'isSample',
+          'aiRisk', 'aiReasons', 'flaggedPhrases', 'containsPersonalInfo', 'selfHarm'
+        ]) &&
+        data.keys().hasOnly([
+          'number', 'text', 'category', 'mood', 'pastel', 'replyTo',
+          'status', 'scheduledFor', 'createdAt', 'publishedAt', 'updatedAt',
+          'relateCount', 'reactions', 'commentCount', 'reportCount',
+          'isPinned', 'isSample', 'aiRisk', 'aiReasons', 'flaggedPhrases',
+          'containsPersonalInfo', 'selfHarm', 'rejectionReason'
+        ]) &&
+        data.number is int && data.number >= 1 && data.number <= 10000000 &&
+        data.text is string && data.text.size() >= 20 && data.text.size() <= 600 &&
+        isValidCategory(data.category) &&
+        (!('mood' in data) || (data.mood is string && data.mood.size() <= 8)) &&
+        isValidPastel(data.pastel) &&
+        (!('replyTo' in data) || (data.replyTo is int && data.replyTo >= 1 && data.replyTo <= 10000000)) &&
+        isValidStatus(data.status) &&
+        (!('scheduledFor' in data) || (data.scheduledFor is string && data.scheduledFor.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        (!('publishedAt' in data) || data.publishedAt is timestamp) &&
+        data.updatedAt is timestamp &&
+        data.relateCount is int && data.relateCount >= 0 && data.relateCount <= 10000000 &&
+        isValidReactionsMap(data.reactions) &&
+        data.commentCount is int && data.commentCount >= 0 && data.commentCount <= 1000000 &&
+        data.reportCount is int && data.reportCount >= 0 && data.reportCount <= 100000 &&
+        data.isPinned is bool &&
+        data.isSample is bool &&
+        data.aiRisk in ['ok', 'review', 'reject'] &&
+        isBoundedStringList(data.aiReasons, 10) &&
+        isBoundedStringList(data.flaggedPhrases, 10) &&
+        data.containsPersonalInfo is bool &&
+        data.selfHarm is bool &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 240));
+    }
+
+    function isSafeReactionDelta() {
+      let diff = incoming().diff(existing()).affectedKeys();
+      let relateOk = incoming().relateCount >= existing().relateCount - 1 &&
+        incoming().relateCount <= existing().relateCount + 1;
+      let heartOk = incoming().reactions.heart >= existing().reactions.heart - 1 &&
+        incoming().reactions.heart <= existing().reactions.heart + 1;
+      let laughOk = incoming().reactions.laugh >= existing().reactions.laugh - 1 &&
+        incoming().reactions.laugh <= existing().reactions.laugh + 1;
+      let wowOk = incoming().reactions.wow >= existing().reactions.wow - 1 &&
+        incoming().reactions.wow <= existing().reactions.wow + 1;
+      let sadOk = incoming().reactions.sad >= existing().reactions.sad - 1 &&
+        incoming().reactions.sad <= existing().reactions.sad + 1;
+      let fireOk = incoming().reactions.fire >= existing().reactions.fire - 1 &&
+        incoming().reactions.fire <= existing().reactions.fire + 1;
+      return diff.hasOnly(['relateCount', 'reactions']) &&
+        relateOk && heartOk && laughOk && wowOk && sadOk && fireOk;
+    }
+
+    function isSafeCommentIncrement() {
+      let diff = incoming().diff(existing()).affectedKeys();
+      return diff.hasOnly(['commentCount']) &&
+        incoming().commentCount == existing().commentCount + 1;
+    }
+
+    function isSafeReportUpdate() {
+      let diff = incoming().diff(existing()).affectedKeys();
+      let countPlusOne = incoming().reportCount == existing().reportCount + 1;
+      return (countPlusOne && diff.hasOnly(['reportCount']) && incoming().reportCount < 3 && incoming().status == existing().status) ||
+        (countPlusOne && diff.hasOnly(['reportCount', 'status']) && incoming().reportCount >= 3 && incoming().status == 'hidden');
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['confessionId', 'text', 'status', 'createdAt', 'reportCount']) &&
+        data.keys().hasOnly(['confessionId', 'text', 'status', 'createdAt', 'reportCount']) &&
+        isValidId(data.confessionId) &&
+        data.text is string && data.text.size() >= 2 && data.text.size() <= 300 &&
+        data.status in ['pending', 'approved', 'rejected', 'hidden'] &&
+        data.createdAt is timestamp &&
+        data.reportCount is int && data.reportCount >= 0 && data.reportCount <= 100000;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['targetType', 'targetId', 'reason', 'resolved', 'createdAt']) &&
+        data.keys().hasOnly(['targetType', 'targetId', 'reason', 'resolved', 'createdAt']) &&
+        data.targetType in ['confession', 'comment'] &&
+        isValidId(data.targetId) &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 200 &&
+        data.resolved is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPublicSettings(data) {
+      return data.keys().hasAll([
+          'sponsorEnabled', 'submissionsOpen', 'rateLimitPerHour',
+          'rulesIntro', 'rulesNeverPost', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sponsorEnabled', 'sponsorLabel', 'sponsorBrand', 'sponsorText',
+          'sponsorUrl', 'sponsorLogoUrl', 'submissionsOpen', 'rateLimitPerHour',
+          'rulesIntro', 'rulesNeverPost', 'updatedAt'
+        ]) &&
+        data.sponsorEnabled is bool &&
+        (!('sponsorLabel' in data) || (data.sponsorLabel is string && data.sponsorLabel.size() <= 80)) &&
+        (!('sponsorBrand' in data) || (data.sponsorBrand is string && data.sponsorBrand.size() <= 80)) &&
+        (!('sponsorText' in data) || (data.sponsorText is string && data.sponsorText.size() <= 180)) &&
+        (!('sponsorUrl' in data) || (data.sponsorUrl is string && data.sponsorUrl.size() <= 300)) &&
+        (!('sponsorLogoUrl' in data) || (data.sponsorLogoUrl is string && data.sponsorLogoUrl.size() <= 300)) &&
+        data.submissionsOpen is bool &&
+        data.rateLimitPerHour is int && data.rateLimitPerHour >= 1 && data.rateLimitPerHour <= 20 &&
+        data.rulesIntro is string && data.rulesIntro.size() <= 600 &&
+        isBoundedStringList(data.rulesNeverPost, 25) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStats(data) {
+      return data.keys().hasAll([
+          'nextConfessionNumber', 'publishedCount', 'reactionsCount',
+          'relatesCount', 'totalSubmitted', 'totalApproved', 'seededSamples'
+        ]) &&
+        data.keys().hasOnly([
+          'nextConfessionNumber', 'publishedCount', 'reactionsCount',
+          'relatesCount', 'totalSubmitted', 'totalApproved', 'seededSamples'
+        ]) &&
+        data.nextConfessionNumber is int && data.nextConfessionNumber >= 1 &&
+        data.publishedCount is int && data.publishedCount >= 0 &&
+        data.reactionsCount is int && data.reactionsCount >= 0 &&
+        data.relatesCount is int && data.relatesCount >= 0 &&
+        data.totalSubmitted is int && data.totalSubmitted >= 0 &&
+        data.totalApproved is int && data.totalApproved >= 0 &&
+        data.seededSamples is bool;
+    }
+
+    // ------------------------------------------------------------------
+    // Confessions (auto-publish flow, strict field & timestamp checks)
+    // ------------------------------------------------------------------
+    match /confessions/{confessionId} {
+      allow get: if isValidId(confessionId) && (
+        existing().status == 'approved' || isAdmin()
+      );
+
+      allow list: if existing().status == 'approved' || isAdmin();
+
+      // Public create: strictly status == 'approved', valid text (20..600), allowed fields, server timestamps, zeroed counters
+      allow create: if isValidId(confessionId) &&
+        isValidConfession(incoming()) && (
+          isAdmin() || (
+            incoming().status == 'approved' &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time &&
+            incoming().publishedAt == request.time &&
+            incoming().relateCount == 0 &&
+            incoming().reactions.heart == 0 &&
+            incoming().reactions.laugh == 0 &&
+            incoming().reactions.wow == 0 &&
+            incoming().reactions.sad == 0 &&
+            incoming().reactions.fire == 0 &&
+            incoming().commentCount == 0 &&
+            incoming().reportCount == 0 &&
+            incoming().isPinned == false &&
+            incoming().isSample == false &&
+            incoming().containsPersonalInfo == false &&
+            incoming().selfHarm == false &&
+            incoming().aiRisk == 'ok' &&
+            !('rejectionReason' in incoming()) &&
+            !('scheduledFor' in incoming())
+          )
+        );
+
+      // Public cannot edit or unpublish; only safe reaction/comment/report counter increments (3 reports auto-hide)
+      allow update: if isValidId(confessionId) &&
+        isValidConfession(incoming()) && (
+          isAdmin() || (
+            existing().status == 'approved' &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().number == existing().number &&
+            incoming().text == existing().text &&
+            incoming().category == existing().category &&
+            incoming().pastel == existing().pastel &&
+            incoming().isPinned == existing().isPinned &&
+            incoming().isSample == existing().isSample &&
+            (isSafeReactionDelta() || isSafeCommentIncrement() || isSafeReportUpdate())
+          )
+        );
+
+      allow delete: if isValidId(confessionId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Comments (auto-publish after local safety check, 3-report auto-hide)
+    // ------------------------------------------------------------------
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId) && (
+        existing().status == 'approved' || isAdmin()
+      );
+
+      allow list: if existing().status == 'approved' || isAdmin();
+
+      allow create: if isValidId(commentId) &&
+        isValidComment(incoming()) && (
+          isAdmin() || (
+            incoming().status == 'approved' &&
+            incoming().createdAt == request.time &&
+            incoming().reportCount == 0 &&
+            exists(/databases/$(database)/documents/confessions/$(incoming().confessionId)) &&
+            get(/databases/$(database)/documents/confessions/$(incoming().confessionId)).data.status == 'approved'
+          )
+        );
+
+      allow update: if isValidId(commentId) &&
+        isValidComment(incoming()) && (
+          isAdmin() || (
+            existing().status == 'approved' &&
+            incoming().confessionId == existing().confessionId &&
+            incoming().text == existing().text &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().reportCount == existing().reportCount + 1 &&
+            (
+              (incoming().reportCount < 3 && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount']) && incoming().status == existing().status) ||
+              (incoming().reportCount >= 3 && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'status']) && incoming().status == 'hidden')
+            )
+          )
+        );
+
+      allow delete: if isValidId(commentId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Reports
+    // ------------------------------------------------------------------
+    match /reports/{reportId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().resolved == false &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming());
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Settings
+    // ------------------------------------------------------------------
+    match /settings/public {
+      allow get: if true;
+      allow create, update: if isAdmin() && isValidPublicSettings(incoming());
+      allow delete: if false;
+    }
+
+    match /settings/moderation {
+      allow get: if isAdmin();
+      allow create, update: if isAdmin() &&
+        incoming().keys().hasAll(['bannedWords', 'updatedAt']) &&
+        incoming().keys().hasOnly(['bannedWords', 'updatedAt']) &&
+        isBoundedStringList(incoming().bannedWords, 200) &&
+        incoming().updatedAt is timestamp;
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Counters & Sequential Numbering
+    // ------------------------------------------------------------------
+    match /counters/stats {
+      allow get: if true;
+      allow create: if isAdmin() && isValidStats(incoming());
+      allow update: if isValidStats(incoming()) && (
+        isAdmin() || (
+          incoming().diff(existing()).affectedKeys().hasOnly(['nextConfessionNumber', 'totalSubmitted', 'publishedCount', 'totalApproved']) &&
+          incoming().nextConfessionNumber == existing().nextConfessionNumber + 1 &&
+          incoming().totalSubmitted == existing().totalSubmitted + 1 &&
+          incoming().publishedCount == existing().publishedCount + 1 &&
+          incoming().totalApproved == existing().totalApproved + 1
+        ) || (
+          incoming().diff(existing()).affectedKeys().hasOnly(['relatesCount']) &&
+          incoming().relatesCount >= existing().relatesCount - 1 &&
+          incoming().relatesCount <= existing().relatesCount + 1
+        ) || (
+          incoming().diff(existing()).affectedKeys().hasOnly(['reactionsCount']) &&
+          incoming().reactionsCount >= existing().reactionsCount - 1 &&
+          incoming().reactionsCount <= existing().reactionsCount + 1
+        )
+      );
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Admin Allowlist Docs (read self or admin, write admin only)
+    // ------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(uid) && isAdmin();
+    }
+  }
+}
