@@ -89,9 +89,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             Anonymous · Moderated · By Students
           </div>
 
-          <h1 className="font-display font-extrabold text-[36px] sm:text-[56px] leading-[1.06] tracking-[-0.03em] text-[var(--ink)] [text-wrap:balance]">
-            Say it.{' '}
-            <span className="inline-block relative">
+          <h1 className="font-display font-extrabold text-[36px] sm:text-[56px] leading-[1.08] tracking-[-0.03em] text-[var(--ink)] text-center flex flex-col items-center sm:block">
+            <span className="whitespace-nowrap">Say it.</span>{' '}
+            <span className="inline-block relative whitespace-nowrap">
               Stay anonymous.
               <WavyUnderline className="mt-1" />
             </span>
