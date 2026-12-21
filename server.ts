@@ -285,20 +285,67 @@ async function startServer() {
     }
   });
 
+  function getPublicOrigin(req: Request): string {
+    const protoHeader = req.headers['x-forwarded-proto'];
+    const proto =
+      typeof protoHeader === 'string' && protoHeader.trim()
+        ? protoHeader.split(',')[0].trim()
+        : req.protocol || 'http';
+    const host = req.headers.host || '';
+    if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+      return `${proto}://${host}`;
+    }
+    if (process.env.APP_URL && process.env.APP_URL.startsWith('http')) {
+      return process.env.APP_URL.replace(/\/+$/, '');
+    }
+    return host ? `${proto}://${host}` : `http://localhost:${PORT}`;
+  }
+
+  function injectAbsolutePreviewUrls(html: string, req: Request): string {
+    const origin = getPublicOrigin(req);
+    const previewUrl = `${origin}/og-preview.png`;
+    return html
+      .replace(/content="\/og-preview\.png"/g, `content="${previewUrl}"`)
+      .replace(/"image":\s*"\/og-preview\.png"/g, `"image": "${previewUrl}"`);
+  }
+
   // Dev uses Vite middlewares; production serves built dist/
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    const htmlRoutes = new Set(['/', '/feed', '/wall', '/confess', '/top', '/rules', '/privacy', '/admin']);
+    app.use(async (req: Request, res: Response, next) => {
+      if (req.method === 'GET' && htmlRoutes.has(req.path)) {
+        try {
+          const raw = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
+          const transformed = await vite.transformIndexHtml(req.originalUrl, raw);
+          res
+            .status(200)
+            .set({ 'Content-Type': 'text/html; charset=utf-8' })
+            .end(injectAbsolutePreviewUrls(transformed, req));
+          return;
+        } catch (err) {
+          vite.ssrFixStacktrace(err as Error);
+          next(err);
+          return;
+        }
+      }
+      next();
+    });
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get(/^(?!\/api).*/, (_req: Request, res: Response) => {
+    app.use(express.static(distPath, { index: false }));
+    app.get(/^(?!\/api).*/, (req: Request, res: Response) => {
       const indexHtml = path.join(distPath, 'index.html');
       if (fs.existsSync(indexHtml)) {
-        res.sendFile(indexHtml);
+        const raw = fs.readFileSync(indexHtml, 'utf-8');
+        res
+          .status(200)
+          .set({ 'Content-Type': 'text/html; charset=utf-8' })
+          .end(injectAbsolutePreviewUrls(raw, req));
       } else {
         res.status(404).send('App build not found.');
       }

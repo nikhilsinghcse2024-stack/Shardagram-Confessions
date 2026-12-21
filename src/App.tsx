@@ -221,7 +221,7 @@ function AppInner() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--paper)] text-[var(--ink)]">
-      <SplashPreview />
+      <SplashPreview theme={theme} />
       <Header
         route={route}
         navigate={navigate}
