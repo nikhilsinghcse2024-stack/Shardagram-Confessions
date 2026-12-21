@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import {
   AppRoute,
   Confession,
@@ -319,6 +320,7 @@ export default function App() {
     <ErrorBoundary>
       <ToastProvider>
         <AppInner />
+        <Analytics />
       </ToastProvider>
     </ErrorBoundary>
   );
