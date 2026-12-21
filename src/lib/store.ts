@@ -129,6 +129,26 @@ export function subscribeApprovedConfessions(
   );
 }
 
+export async function fetchApprovedConfessionByNumber(
+  number: number
+): Promise<Confession | null> {
+  if (!Number.isInteger(number) || number < 1) return null;
+  try {
+    const q = query(
+      collection(db, 'confessions'),
+      where('status', '==', 'approved'),
+      where('number', '==', number),
+      limit(1)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    const d = snap.docs[0];
+    return mapConfession(d.id, d.data());
+  } catch {
+    return null;
+  }
+}
+
 export function subscribeAllConfessionsAdmin(
   onData: (items: Confession[]) => void,
   onError?: (err: Error) => void

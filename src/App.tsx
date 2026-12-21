@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppRoute,
   Confession,
@@ -15,6 +15,7 @@ import {
   UserReactionState,
 } from './lib/device';
 import {
+  fetchApprovedConfessionByNumber,
   subscribeApprovedConfessions,
   subscribePublicSettings,
   subscribeStatsCounter,
@@ -73,6 +74,8 @@ function AppInner() {
 
   const [confessions, setConfessions] = useState<Confession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [pageLimit, setPageLimit] = useState(20);
   const [settings, setSettings] = useState<PublicSettings>(DEFAULT_PUBLIC_SETTINGS);
   const [stats, setStats] = useState<StatsCounter>({
@@ -91,6 +94,7 @@ function AppInner() {
   const [activeConfession, setActiveConfession] = useState<Confession | null>(null);
   const [reportTarget, setReportTarget] = useState<Confession | null>(null);
   const [storyTarget, setStoryTarget] = useState<Confession | null>(null);
+  const deepLinkHandledRef = useRef(false);
 
   // Sync theme class on <html>
   useEffect(() => {
@@ -119,26 +123,55 @@ function AppInner() {
   // Firestore real-time listeners
   useEffect(() => {
     setLoading(true);
+    setLoadError(false);
     const unsub = subscribeApprovedConfessions(
       pageLimit,
       (items) => {
         setConfessions(items);
         setLoading(false);
-        // Handle deep-link ?c=NUMBER on first load
-        const params = new URLSearchParams(window.location.search);
-        const deepNum = params.get('c');
-        if (deepNum) {
-          const match = items.find((c) => String(c.number) === deepNum);
-          if (match) setActiveConfession(match);
-        }
+        setLoadError(false);
       },
       () => {
         setLoading(false);
+        setLoadError(true);
         showToast('Could not load the confession wall right now.', 'error');
       }
     );
     return unsub;
-  }, [pageLimit, showToast]);
+  }, [pageLimit, reloadTick, showToast]);
+
+  // One-time deep-link handler for ?c=NUMBER (detail modal) and ?story=NUMBER (Story share card)
+  useEffect(() => {
+    if (deepLinkHandledRef.current || loading) return;
+    const params = new URLSearchParams(window.location.search);
+    const storyParam = params.get('story');
+    const detailParam = params.get('c');
+    const rawTarget = storyParam || detailParam;
+    if (!rawTarget) {
+      deepLinkHandledRef.current = true;
+      return;
+    }
+
+    const num = Number(rawTarget.replace(/^#/, ''));
+    if (!Number.isInteger(num) || num < 1) {
+      deepLinkHandledRef.current = true;
+      return;
+    }
+
+    deepLinkHandledRef.current = true;
+    const openMatch = (item: Confession | null) => {
+      if (!item) return;
+      if (storyParam) setStoryTarget(item);
+      else setActiveConfession(item);
+    };
+
+    const localMatch = confessions.find((c) => c.number === num) || null;
+    if (localMatch) {
+      openMatch(localMatch);
+    } else {
+      fetchApprovedConfessionByNumber(num).then(openMatch);
+    }
+  }, [loading, confessions]);
 
   useEffect(() => subscribePublicSettings(setSettings), []);
   useEffect(() => subscribeStatsCounter(setStats), []);
@@ -249,6 +282,8 @@ function AppInner() {
           <WallPage
             confessions={confessions}
             loading={loading}
+            loadError={loadError}
+            onRetry={() => setReloadTick((n) => n + 1)}
             hasMore={confessions.length >= pageLimit && pageLimit < 100}
             onLoadMore={() => setPageLimit((n) => n + 20)}
             settings={settings}
@@ -322,7 +357,12 @@ function AppInner() {
 
       <StoryShareModal
         confession={storyTarget}
-        onClose={() => setStoryTarget(null)}
+        onClose={() => {
+          setStoryTarget(null);
+          if (window.location.search.includes('story=')) {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }}
         appTheme={theme}
       />
     </div>

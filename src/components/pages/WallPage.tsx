@@ -21,6 +21,8 @@ type SortMode = 'latest' | 'related' | 'trending';
 interface WallPageProps {
   confessions: Confession[];
   loading: boolean;
+  loadError?: boolean;
+  onRetry?: () => void;
   hasMore: boolean;
   onLoadMore: () => void;
   settings: PublicSettings;
@@ -52,6 +54,8 @@ function trendingScore(c: Confession): number {
 export const WallPage: React.FC<WallPageProps> = ({
   confessions,
   loading,
+  loadError = false,
+  onRetry,
   hasMore,
   onLoadMore,
   settings,
@@ -244,6 +248,22 @@ export const WallPage: React.FC<WallPageProps> = ({
       {/* Grid */}
       {loading ? (
         <ConfessionSkeletonGrid count={6} />
+      ) : loadError && confessions.length === 0 ? (
+        <div className="rounded-[20px] border-[1.5px] border-[var(--hairline)] bg-[var(--card)] p-10 text-center space-y-3">
+          <h2 className="font-display font-bold text-xl text-[var(--ink)]">
+            Couldn&apos;t load the wall right now
+          </h2>
+          <p className="text-sm text-[var(--ink-soft)] max-w-sm mx-auto">
+            Please check your connection and try again to see the latest confessions.
+          </p>
+          {onRetry && (
+            <div className="pt-2 flex justify-center">
+              <Button size="sm" onClick={onRetry}>
+                Try again
+              </Button>
+            </div>
+          )}
+        </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-[20px] border-[1.5px] border-[var(--hairline)] bg-[var(--card)] p-10 text-center space-y-3">
           <h2 className="font-display font-bold text-xl text-[var(--ink)]">

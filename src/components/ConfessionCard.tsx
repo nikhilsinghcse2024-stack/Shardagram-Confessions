@@ -3,6 +3,7 @@ import { Flag, Instagram, MessageCircle, Pin, Share2 } from 'lucide-react';
 import { Confession, REACTION_META, ReactionKey } from '../types';
 import {
   buildConfessionShareUrl,
+  copyTextSafe,
   formatRelativeTime,
   UserReactionState,
 } from '../lib/device';
@@ -42,23 +43,22 @@ export const ConfessionCard: React.FC<ConfessionCardProps> = ({
     e.stopPropagation();
     const url = buildConfessionShareUrl(confession.number);
     try {
-      if (navigator.share) {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({
           title: `Shardagram Confession #${confession.number}`,
           text: `"${confession.text.slice(0, 120)}${confession.text.length > 120 ? '...' : ''}"`,
           url,
         });
-      } else {
-        await navigator.clipboard.writeText(url);
-        showToast(`Link to #${confession.number} copied!`, 'success');
+        return;
       }
-    } catch {
-      try {
-        await navigator.clipboard.writeText(url);
-        showToast(`Link to #${confession.number} copied!`, 'success');
-      } catch {
-        showToast('Could not copy link right now.', 'error');
-      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+    }
+    const ok = await copyTextSafe(url);
+    if (ok) {
+      showToast(`Link to #${confession.number} copied!`, 'success');
+    } else {
+      showToast('Could not copy link right now.', 'error');
     }
   };
 

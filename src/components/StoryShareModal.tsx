@@ -1,7 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, Instagram, Link2, Loader2, RefreshCw } from 'lucide-react';
+import {
+  Check,
+  Download,
+  ExternalLink,
+  Instagram,
+  Link2,
+  Loader2,
+  Maximize2,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { Confession } from '../types';
-import { buildConfessionShareUrl } from '../lib/device';
+import {
+  buildAndroidChromeIntentUrl,
+  buildConfessionShareUrl,
+  buildStoryHandoffUrl,
+  copyTextSafe,
+  detectBrowserEnv,
+} from '../lib/device';
 import { downloadBlob } from '../lib/instagram';
 import {
   defaultStickerForCategory,
@@ -26,11 +42,6 @@ interface RenderedCard {
   blob: Blob;
   dataUrl: string;
   key: string;
-}
-
-function detectInAppBrowser(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /Instagram|FBAN|FBAV|FB_IAB|Line\/|Twitter/i.test(navigator.userAgent || '');
 }
 
 function canNativeShareFile(filename: string): boolean {
@@ -66,24 +77,24 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
   const [renderAttempt, setRenderAttempt] = useState(0);
   const [busyAction, setBusyAction] = useState<'share' | 'download' | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [showLongPressHint, setShowLongPressHint] = useState(false);
+  const [copiedBrowserLink, setCopiedBrowserLink] = useState(false);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
   const previewWrapRef = useRef<HTMLDivElement>(null);
   const [previewWidth, setPreviewWidth] = useState(252);
 
-  const isInAppBrowser = useMemo(() => detectInAppBrowser(), []);
+  const env = useMemo(() => detectBrowserEnv(), []);
 
-  // Reset theme & sticker when opening a different confession
   useEffect(() => {
     if (!confession) return;
     setSelectedTheme(appTheme === 'dark' ? 'night' : 'paper');
     setStickerId(defaultStickerForCategory(confession.category));
     setCopiedLink(false);
-    setShowLongPressHint(isInAppBrowser);
+    setCopiedBrowserLink(false);
+    setFullscreenOpen(false);
     setRenderError(false);
-  }, [confession?.id, appTheme, isInAppBrowser]);
+  }, [confession?.id, appTheme]);
 
-  // Scale preview smoothly for 360px phones up to desktop
   useEffect(() => {
     if (!confession) return;
     const el = previewWrapRef.current;
@@ -107,10 +118,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
     [selectedTheme, confession]
   );
 
-  // Pre-render the exact 1080x1920 PNG on Canvas 2D so:
-  // 1. Preview matches the downloaded/shared file 1:1
-  // 2. Share button fires navigator.share({ files }) synchronously inside the tap gesture
-  // 3. Long-press on mobile/Instagram in-app browser saves directly to Photos
+  // Pre-render real 1080x1920 PNG on Canvas 2D so preview = download = Instagram Story.
   useEffect(() => {
     if (!confession) return;
     const currentKey = `${confession.id}|${confession.updatedAt?.getTime() || 0}|${confession.relateCount}|${selectedTheme}|${stickerId}|${renderAttempt}`;
@@ -144,9 +152,11 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
   const previewHeight = Math.round((previewWidth * 1920) / 1080);
   const filename = `shardagram-story-${confession.number}.png`;
   const shareSupported = canNativeShareFile(filename);
+  const handoffUrl = buildStoryHandoffUrl(confession.number);
+  const androidChromeUrl = buildAndroidChromeIntentUrl(handoffUrl);
 
   const ensureReadyBlob = async (): Promise<Blob> => {
-    if (rendered?.blob) return rendered.blob;
+    if (rendered?.blob && !rendering) return rendered.blob;
     const fresh = await renderStoryCardToPngBlob({
       confession,
       theme: selectedTheme,
@@ -160,11 +170,22 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
     return fresh.blob;
   };
 
+  const handleCopyBrowserLink = async () => {
+    const ok = await copyTextSafe(handoffUrl);
+    if (ok) {
+      setCopiedBrowserLink(true);
+      showToast('Link copied! Tap ··· → Open in Safari to download directly.', 'success');
+      setTimeout(() => setCopiedBrowserLink(false), 3000);
+    } else {
+      showToast('Tap ··· at the top-right and choose Open in Browser.', 'info');
+    }
+  };
+
   const handleShareToStory = async () => {
     setBusyAction('share');
     try {
-      // Keep the native share call synchronous whenever the PNG blob is already cached
-      if (rendered?.blob && shareSupported) {
+      // Keep native share call synchronous inside the tap gesture when available.
+      if (rendered?.blob && shareSupported && !rendering) {
         const file = new File([rendered.blob], filename, { type: 'image/png' });
         await navigator.share({
           files: [file],
@@ -187,33 +208,35 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
         return;
       }
 
-      // Desktop / non-file-share fallback: save image directly
+      if (env.isInApp) {
+        // Stay seamlessly inside Instagram's browser with the full-screen saveable card.
+        setFullscreenOpen(true);
+        showToast('Press & hold the card image to save it, then add to your Story.', 'info');
+        return;
+      }
+
       downloadBlob(blob, filename);
-      setShowLongPressHint(true);
       showToast(
-        isInAppBrowser
-          ? 'Press and hold the card image above to save, then share to your Story!'
-          : 'Story image saved! Open Instagram → Your Story and pick the image.',
+        'Story image saved! Open Instagram → Your Story and pick it from your gallery.',
         'success'
       );
     } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      if (env.isInApp) {
+        setFullscreenOpen(true);
+        showToast('Press & hold the card image to save it, then add to your Story.', 'info');
         return;
       }
-      // If navigator.share failed (e.g. WebView restriction), fall back to direct download
       try {
         const blob = await ensureReadyBlob();
         downloadBlob(blob, filename);
-        setShowLongPressHint(true);
         showToast(
-          isInAppBrowser
-            ? 'Press and hold the card image above to save to Photos!'
-            : 'Story image saved! Open Instagram → Your Story to upload it.',
+          'Story image saved! Open Instagram → Your Story to upload it.',
           'success'
         );
       } catch {
-        showToast('Could not share story card. Try pressing and holding the image to save.', 'error');
-        setShowLongPressHint(true);
+        setFullscreenOpen(true);
+        showToast('Press and hold the card image to save it to your gallery.', 'info');
       }
     } finally {
       setBusyAction(null);
@@ -224,13 +247,14 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
     setBusyAction('download');
     try {
       const blob = await ensureReadyBlob();
-      downloadBlob(blob, filename);
-      if (isInAppBrowser) {
-        setShowLongPressHint(true);
-        showToast(
-          'If download does not start, press and hold the card image to save it.',
-          'info'
-        );
+      try {
+        downloadBlob(blob, filename);
+      } catch {
+        // ignore download restriction inside sandboxed WebView
+      }
+      if (env.isInApp) {
+        setFullscreenOpen(true);
+        showToast('Press & hold the image to save it to your gallery.', 'info');
       } else {
         showToast(`Story card #${confession.number} saved!`, 'success');
       }
@@ -243,216 +267,270 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
 
   const handleCopyLink = async () => {
     const url = buildConfessionShareUrl(confession.number);
-    try {
-      await navigator.clipboard.writeText(url);
+    const ok = await copyTextSafe(url);
+    if (ok) {
       setCopiedLink(true);
       showToast('Link copied! Paste it in an Instagram Link sticker.', 'success');
       setTimeout(() => setCopiedLink(false), 2000);
-    } catch {
-      // Clipboard fallback for older WebViews
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = url;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
-        setCopiedLink(true);
-        showToast('Link copied! Paste it in an Instagram Link sticker.', 'success');
-        setTimeout(() => setCopiedLink(false), 2000);
-      } catch {
-        showToast('Could not copy link right now.', 'error');
-      }
+    } else {
+      showToast('Could not copy link right now.', 'error');
     }
   };
 
   return (
-    <Modal
-      open={Boolean(confession)}
-      onClose={onClose}
-      title={`Share #${confession.number} to Story`}
-      maxWidthClass="max-w-3xl"
-    >
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-        {/* Real 1080x1920 PNG Preview (supports long-press save on iOS / Instagram browser) */}
-        <div
-          ref={previewWrapRef}
-          className="md:col-span-6 flex flex-col items-center w-full min-w-0"
-        >
+    <>
+      <Modal
+        open={Boolean(confession)}
+        onClose={onClose}
+        title={`Share #${confession.number} to Story`}
+        maxWidthClass="max-w-3xl"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+          {/* Real 1080x1920 PNG Preview */}
           <div
-            className="relative rounded-[22px] border-[1.5px] border-[var(--hairline)] overflow-hidden shadow-[var(--shadow-pop)] flex items-center justify-center"
-            style={{
-              width: previewWidth,
-              height: previewHeight,
-              backgroundColor: activePalette.canvasBg,
-            }}
+            ref={previewWrapRef}
+            className="md:col-span-6 flex flex-col items-center w-full min-w-0"
           >
-            {rendered && (
-              <img
-                src={rendered.dataUrl}
-                alt={`Shardagram Confession #${confession.number} Instagram Story card`}
-                draggable={true}
-                className={[
-                  'w-full h-full object-contain select-auto transition-opacity duration-150',
-                  rendering ? 'opacity-65' : 'opacity-100',
-                ].join(' ')}
-              />
-            )}
-
-            {rendering && !rendered && (
-              <div className="flex flex-col items-center gap-2 text-xs font-medium px-4 text-center text-[var(--ink)]">
-                <Loader2 className="w-5 h-5 animate-spin" />
-                <span>Preparing story card...</span>
-              </div>
-            )}
-
-            {rendering && rendered && (
-              <div className="absolute top-3 right-3 w-7 h-7 rounded-full bg-[var(--card)]/90 border border-[var(--hairline)] flex items-center justify-center text-[var(--ink)]">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              </div>
-            )}
-
-            {renderError && (
-              <div className="p-5 text-center space-y-3">
-                <p className="text-xs font-medium text-[var(--ink)]">
-                  Could not render the card image right now.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setRenderAttempt((n) => n + 1)}
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Try again
-                </Button>
-              </div>
-            )}
-          </div>
-
-          <p className="mt-2.5 text-xs text-[var(--ink-mute)] text-center">
-            {showLongPressHint
-              ? 'Press and hold the card above to save directly to Photos'
-              : 'Ready for Instagram Story (1080×1920 PNG)'}
-          </p>
-        </div>
-
-        {/* Customization & Actions */}
-        <div className="md:col-span-6 space-y-5">
-          <div className="space-y-2.5">
-            <span className="block text-sm font-bold text-[var(--ink)]">
-              Card vibe
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {STORY_THEME_OPTIONS.map((t) => {
-                const active = selectedTheme === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedTheme(t.id)}
-                    className={[
-                      'inline-flex items-center gap-2 px-3 min-h-[40px] rounded-full text-xs sm:text-sm font-medium border-[1.5px] cursor-pointer transition-colors whitespace-nowrap',
-                      active
-                        ? 'bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]'
-                        : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--hairline)] hover:border-[var(--ink)]',
-                    ].join(' ')}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="w-3.5 h-3.5 rounded-full border border-black/25 shrink-0"
-                      style={{ backgroundColor: t.swatch }}
-                    />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <span className="block text-sm font-bold text-[var(--ink)]">
-              Sticker badge
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {VIBE_STICKERS.map((s) => {
-                const active = stickerId === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setStickerId(s.id)}
-                    className={[
-                      'inline-flex items-center px-3 min-h-[40px] rounded-full text-xs font-medium border-[1.5px] cursor-pointer transition-colors whitespace-nowrap',
-                      active
-                        ? 'bg-[var(--accent)] text-[#17151F] border-[var(--ink)]'
-                        : 'bg-[var(--paper)] text-[var(--ink-soft)] border-[var(--hairline)] hover:border-[var(--ink)] hover:text-[var(--ink)]',
-                    ].join(' ')}
-                  >
-                    {s.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-2.5 pt-2 border-t-[1.5px] border-[var(--hairline)]">
-            <Button
-              size="lg"
-              fullWidth
-              disabled={busyAction !== null || rendering || renderError}
-              onClick={handleShareToStory}
+            <div
+              className="relative rounded-[22px] border-[1.5px] border-[var(--hairline)] overflow-hidden shadow-[var(--shadow-pop)] flex items-center justify-center"
+              style={{
+                width: previewWidth,
+                height: previewHeight,
+                backgroundColor: activePalette.canvasBg,
+              }}
             >
-              {busyAction === 'share' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Instagram className="w-4 h-4" />
+              {rendered && (
+                <img
+                  src={rendered.dataUrl}
+                  alt={`Shardagram Confession #${confession.number} Instagram Story card`}
+                  draggable={true}
+                  className={[
+                    'w-full h-full object-contain select-auto transition-opacity duration-150',
+                    rendering ? 'opacity-65' : 'opacity-100',
+                  ].join(' ')}
+                />
               )}
-              {busyAction === 'share'
-                ? 'Opening share sheet...'
-                : 'Share to Instagram Story'}
-            </Button>
-            <div className="grid grid-cols-2 gap-2.5">
-              <Button
-                variant="outline"
-                size="md"
-                fullWidth
-                disabled={busyAction !== null || rendering || renderError}
-                onClick={handleDownload}
-              >
-                {busyAction === 'download' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Download className="w-4 h-4" />
-                )}
-                {busyAction === 'download' ? 'Saving...' : 'Save image'}
-              </Button>
-              <Button
-                variant="outline"
-                size="md"
-                fullWidth
-                onClick={handleCopyLink}
-              >
-                {copiedLink ? (
-                  <Check className="w-4 h-4 text-emerald-600" />
-                ) : (
-                  <Link2 className="w-4 h-4" />
-                )}
-                {copiedLink ? 'Link copied' : 'Copy link'}
-              </Button>
+
+              {rendered && !rendering && (
+                <button
+                  type="button"
+                  onClick={() => setFullscreenOpen(true)}
+                  aria-label="Open full-screen card preview"
+                  className="absolute bottom-2.5 right-2.5 min-h-[36px] min-w-[36px] px-2.5 rounded-full bg-[var(--card)]/90 border border-[var(--hairline)] text-[var(--ink)] flex items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer shadow-sm"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Full</span>
+                </button>
+              )}
+
+              {rendering && !rendered && (
+                <div className="flex flex-col items-center gap-2 text-xs font-medium px-4 text-center text-[var(--ink)]">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Preparing story card...</span>
+                </div>
+              )}
+
+              {rendering && rendered && (
+                <div className="absolute top-3 right-3 w-7 h-7 rounded-full bg-[var(--card)]/90 border border-[var(--hairline)] flex items-center justify-center text-[var(--ink)]">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                </div>
+              )}
+
+              {renderError && (
+                <div className="p-5 text-center space-y-3">
+                  <p className="text-xs font-medium text-[var(--ink)]">
+                    Could not render the card image right now.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setRenderAttempt((n) => n + 1)}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Try again
+                  </Button>
+                </div>
+              )}
             </div>
-            <p className="text-xs text-[var(--ink-soft)] leading-relaxed pt-1">
-              {shareSupported
-                ? `Tap "Share to Instagram Story" and choose Instagram → Stories. Paste the copied link into a Link sticker so friends can jump straight to #${confession.number}.`
-                : `Save the PNG image (or press and hold it), then open Instagram → Your Story and pick it from your gallery. Paste the copied link into a Link sticker for #${confession.number}.`}
+
+            <p className="mt-2.5 text-xs text-[var(--ink-mute)] text-center">
+              Ready for Instagram Story (1080×1920 PNG)
             </p>
           </div>
+
+          {/* Customization & Actions */}
+          <div className="md:col-span-6 space-y-5">
+            <div className="space-y-2.5">
+              <span className="block text-sm font-bold text-[var(--ink)]">
+                Card vibe
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {STORY_THEME_OPTIONS.map((t) => {
+                  const active = selectedTheme === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedTheme(t.id)}
+                      className={[
+                        'inline-flex items-center gap-2 px-3 min-h-[40px] rounded-full text-xs sm:text-sm font-medium border-[1.5px] cursor-pointer transition-colors whitespace-nowrap',
+                        active
+                          ? 'bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]'
+                          : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--hairline)] hover:border-[var(--ink)]',
+                      ].join(' ')}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 rounded-full border border-black/25 shrink-0"
+                        style={{ backgroundColor: t.swatch }}
+                      />
+                      <span>{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <span className="block text-sm font-bold text-[var(--ink)]">
+                Sticker badge
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {VIBE_STICKERS.map((s) => {
+                  const active = stickerId === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setStickerId(s.id)}
+                      className={[
+                        'inline-flex items-center px-3 min-h-[40px] rounded-full text-xs font-medium border-[1.5px] cursor-pointer transition-colors whitespace-nowrap',
+                        active
+                          ? 'bg-[var(--accent)] text-[#17151F] border-[var(--ink)]'
+                          : 'bg-[var(--paper)] text-[var(--ink-soft)] border-[var(--hairline)] hover:border-[var(--ink)] hover:text-[var(--ink)]',
+                      ].join(' ')}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2 border-t-[1.5px] border-[var(--hairline)]">
+              <Button
+                size="lg"
+                fullWidth
+                disabled={busyAction !== null || rendering || renderError}
+                onClick={handleShareToStory}
+              >
+                {busyAction === 'share' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Instagram className="w-4 h-4" />
+                )}
+                {busyAction === 'share'
+                  ? 'Opening share sheet...'
+                  : 'Share to Instagram Story'}
+              </Button>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Button
+                  variant="outline"
+                  size="md"
+                  fullWidth
+                  disabled={busyAction !== null || rendering || renderError}
+                  onClick={handleDownload}
+                >
+                  {busyAction === 'download' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  {busyAction === 'download' ? 'Saving...' : 'Save image'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="md"
+                  fullWidth
+                  onClick={handleCopyLink}
+                >
+                  {copiedLink ? (
+                    <Check className="w-4 h-4 text-emerald-600" />
+                  ) : (
+                    <Link2 className="w-4 h-4" />
+                  )}
+                  {copiedLink ? 'Link copied' : 'Copy link'}
+                </Button>
+              </div>
+              <p className="text-xs text-[var(--ink-soft)] leading-relaxed pt-1">
+                {shareSupported && !env.isInApp
+                  ? `Tap "Share to Instagram Story" and choose Instagram → Stories. Paste the copied link into a Link sticker so friends can jump straight to #${confession.number}.`
+                  : `Tap "Save image" or press and hold the card, then open Instagram → Your Story and pick it from your gallery. Paste the copied link into a Link sticker for #${confession.number}.`}
+              </p>
+
+              {env.isInApp && (
+                <div className="pt-1 flex items-center justify-start">
+                  {env.isAndroid ? (
+                    <a
+                      href={androidChromeUrl}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-mute)] underline underline-offset-4 hover:text-[var(--ink)] transition-colors"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Open this card in Chrome
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleCopyBrowserLink}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-mute)] underline underline-offset-4 hover:text-[var(--ink)] transition-colors cursor-pointer"
+                    >
+                      {copiedBrowserLink ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <ExternalLink className="w-3 h-3" />
+                      )}
+                      {copiedBrowserLink
+                        ? 'Link copied for Safari'
+                        : 'Copy link to open in Safari'}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-    </Modal>
+      </Modal>
+
+      {/* Fullscreen press-and-hold / screenshot save overlay */}
+      {fullscreenOpen && rendered && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Full-screen Story card #${confession.number}`}
+          onClick={() => setFullscreenOpen(false)}
+          className="fixed inset-0 z-[70] bg-black/92 flex flex-col items-center justify-center p-4 gap-3"
+        >
+          <button
+            type="button"
+            onClick={() => setFullscreenOpen(false)}
+            aria-label="Close full-screen preview"
+            className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-4 min-h-[44px] min-w-[44px] rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={rendered.dataUrl}
+            alt={`Shardagram Confession #${confession.number} Instagram Story card`}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[82vh] max-h-[82dvh] max-w-full rounded-[16px] object-contain shadow-2xl"
+          />
+          <p className="text-xs text-white/85 text-center px-4">
+            Press &amp; hold the image to save it (or take a screenshot), then upload to your Instagram Story.
+          </p>
+        </div>
+      )}
+    </>
   );
 };

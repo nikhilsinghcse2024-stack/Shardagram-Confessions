@@ -8,6 +8,7 @@ import {
 } from '../types';
 import {
   buildConfessionShareUrl,
+  copyTextSafe,
   formatRelativeTime,
   getOrCreateDeviceId,
   hasReportedTarget,
@@ -78,16 +79,20 @@ export const ConfessionModal: React.FC<ConfessionModalProps> = ({
   const handleShare = async () => {
     const url = buildConfessionShareUrl(confession.number);
     try {
-      if (navigator.share) {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({
           title: `Shardagram Confession #${confession.number}`,
           url,
         });
-      } else {
-        await navigator.clipboard.writeText(url);
-        showToast(`Link to #${confession.number} copied!`, 'success');
+        return;
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+    }
+    const ok = await copyTextSafe(url);
+    if (ok) {
+      showToast(`Link to #${confession.number} copied!`, 'success');
+    } else {
       showToast('Could not share link.', 'error');
     }
   };

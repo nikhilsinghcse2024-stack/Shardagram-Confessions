@@ -142,3 +142,65 @@ export function formatRelativeTime(date: Date | null | undefined): string {
 export function buildConfessionShareUrl(confessionNumber: number): string {
   return `${window.location.origin}/?c=${confessionNumber}`;
 }
+
+export function buildStoryHandoffUrl(confessionNumber: number): string {
+  return `${window.location.origin}/?story=${confessionNumber}`;
+}
+
+export function buildAndroidChromeIntentUrl(targetUrl: string): string {
+  try {
+    const parsed = new URL(targetUrl);
+    const pathAndQuery = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    const scheme = parsed.protocol.replace(':', '') || 'https';
+    const fallback = encodeURIComponent(targetUrl);
+    return `intent://${pathAndQuery}#Intent;scheme=${scheme};package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+  } catch {
+    return targetUrl;
+  }
+}
+
+export interface BrowserEnv {
+  isInApp: boolean;
+  isAndroid: boolean;
+  isIOS: boolean;
+}
+
+export function detectBrowserEnv(): BrowserEnv {
+  if (typeof navigator === 'undefined') {
+    return { isInApp: false, isAndroid: false, isIOS: false };
+  }
+  const ua = navigator.userAgent || '';
+  const isInApp = /Instagram|FBAN|FBAV|FB_IAB|FB4A|FBIOS|Line\/|Twitter|Snapchat|MicroMessenger/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  return { isInApp, isAndroid, isIOS };
+}
+
+export async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback for Instagram / Android / iOS in-app browsers
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+

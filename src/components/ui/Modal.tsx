@@ -42,7 +42,7 @@ export const Modal: React.FC<ModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidthClass} max-h-[92dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] bg-[var(--card)] border-[1.5px] border-[var(--hairline)] px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:p-6 shadow-[var(--shadow-pop)] animate-rise`}
+        className={`w-full ${maxWidthClass} max-h-[92vh] max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-[24px] sm:rounded-[24px] bg-[var(--card)] border-[1.5px] border-[var(--hairline)] px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:p-6 shadow-[var(--shadow-pop)] animate-rise`}
       >
         <div
           aria-hidden="true"

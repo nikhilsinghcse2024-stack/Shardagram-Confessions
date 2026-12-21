@@ -234,12 +234,25 @@ let invertedLogoCanvas: HTMLCanvasElement | null = null;
 function loadLogo(): Promise<HTMLImageElement | null> {
   if (logoPromise) return logoPromise;
   logoPromise = new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => {
+    let settled = false;
+    const finish = (val: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = setTimeout(() => {
       logoPromise = null;
-      resolve(null);
+      finish(null);
+    }, 4000);
+    const img = new Image();
+    img.onload = () => {
+      clearTimeout(timer);
+      finish(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      logoPromise = null;
+      finish(null);
     };
     img.src = LOGO_PATH;
   });

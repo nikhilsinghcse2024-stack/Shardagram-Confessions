@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
+import { detectBrowserEnv } from '../lib/device';
 import { Button } from './ui/Button';
 import { Modal } from './ui/Modal';
 
@@ -13,14 +14,17 @@ export const PWAInstallButton: React.FC = () => {
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isInApp, setIsInApp] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
   useEffect(() => {
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+    const env = detectBrowserEnv();
     setIsInstalled(standalone);
-    setIsIOS(/iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase()));
+    setIsIOS(env.isIOS);
+    setIsInApp(env.isInApp);
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -58,7 +62,7 @@ export const PWAInstallButton: React.FC = () => {
     );
   }
 
-  if (isIOS) {
+  if (isIOS && !isInApp) {
     return (
       <>
         <Button variant="outline" size="sm" onClick={() => setShowIOSGuide(true)}>
