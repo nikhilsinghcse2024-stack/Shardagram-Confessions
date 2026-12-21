@@ -80,6 +80,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedBrowserLink, setCopiedBrowserLink] = useState(false);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [showBrowserDownloadPrompt, setShowBrowserDownloadPrompt] = useState(false);
   const fullscreenOpenedAtRef = useRef(0);
 
   const previewWrapRef = useRef<HTMLDivElement>(null);
@@ -100,11 +101,25 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
 
   useEffect(() => {
     if (!confession) return;
-    setSelectedTheme(appTheme === 'dark' ? 'night' : 'paper');
-    setStickerId(defaultStickerForCategory(confession.category));
+    const params =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const queryTheme = params?.get('theme');
+    const querySticker = params?.get('sticker');
+    const validTheme = STORY_THEME_OPTIONS.some((t) => t.id === queryTheme)
+      ? (queryTheme as StoryThemeId)
+      : appTheme === 'dark'
+      ? 'night'
+      : 'paper';
+    const validSticker = VIBE_STICKERS.some((s) => s.id === querySticker)
+      ? (querySticker as VibeStickerId)
+      : defaultStickerForCategory(confession.category);
+
+    setSelectedTheme(validTheme);
+    setStickerId(validSticker);
     setCopiedLink(false);
     setCopiedBrowserLink(false);
     setFullscreenOpen(false);
+    setShowBrowserDownloadPrompt(false);
     setRenderError(false);
   }, [confession?.id, appTheme]);
 
@@ -165,7 +180,10 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
   const previewHeight = Math.round((previewWidth * 1920) / 1080);
   const filename = `shardagram-story-${confession.number}.png`;
   const shareSupported = canNativeShareFile(filename);
-  const handoffUrl = buildStoryHandoffUrl(confession.number);
+  const handoffUrl = buildStoryHandoffUrl(confession.number, {
+    theme: selectedTheme,
+    sticker: stickerId,
+  });
   const androidChromeUrl = buildAndroidChromeIntentUrl(handoffUrl);
 
   const ensureReadyBlob = async (): Promise<Blob> => {
@@ -187,7 +205,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
     const ok = await copyTextSafe(handoffUrl);
     if (ok) {
       setCopiedBrowserLink(true);
-      showToast('Link copied! Tap ··· → Open in Safari to download directly.', 'success');
+      showToast('Link copied! Open Safari and paste to download the card.', 'success');
       setTimeout(() => setCopiedBrowserLink(false), 3000);
     } else {
       showToast('Tap ··· at the top-right and choose Open in Browser.', 'info');
@@ -195,15 +213,9 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
   };
 
   const handleShareToStory = async () => {
-    if (env.isInApp) {
-      await ensureReadyBlob();
-      openFullscreen();
-      return;
-    }
-
     setBusyAction('share');
     try {
-      // Keep native share call synchronous inside the tap gesture on iOS Safari / Android Chrome.
+      // Attempt real native file share first (including inside in-app browsers that support it).
       if (rendered?.blob && shareSupported && !rendering) {
         const file = new File([rendered.blob], filename, { type: 'image/png' });
         await navigator.share({
@@ -227,6 +239,12 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
         return;
       }
 
+      if (env.isInApp) {
+        // Browser sandbox lacks file sharing — open the full-screen Story card with Chrome handoff.
+        openFullscreen();
+        return;
+      }
+
       downloadBlob(blob, filename);
       showToast(
         'Story image saved! Open Instagram → Your Story and pick it from your gallery.',
@@ -234,6 +252,10 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
       );
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
+      if (env.isInApp) {
+        openFullscreen();
+        return;
+      }
       try {
         const blob = await ensureReadyBlob();
         downloadBlob(blob, filename);
@@ -250,14 +272,15 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
   };
 
   const handleDownload = async () => {
+    if (env.isInApp) {
+      // Inside Instagram's in-app browser, prompt clearly to open in Chrome/Safari to download.
+      setShowBrowserDownloadPrompt(true);
+      return;
+    }
+
     setBusyAction('download');
     try {
       const blob = await ensureReadyBlob();
-      if (env.isInApp) {
-        // Stay cleanly inside Instagram's browser with the full-screen saveable PNG card.
-        openFullscreen();
-        return;
-      }
       downloadBlob(blob, filename);
       showToast(`Story card #${confession.number} saved!`, 'success');
     } catch {
@@ -315,36 +338,36 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
           src={rendered.dataUrl}
           alt={`Shardagram Confession #${confession.number} Instagram Story card`}
           onClick={(e) => e.stopPropagation()}
-          style={{ maxHeight: '76vh', maxWidth: '100%' }}
-          className="max-h-[76dvh] w-auto rounded-[16px] object-contain shadow-2xl select-auto"
+          style={{ maxHeight: '72vh', maxWidth: '100%' }}
+          className="max-h-[72dvh] w-auto rounded-[16px] object-contain shadow-2xl select-auto"
         />
 
         <div
           onClick={(e) => e.stopPropagation()}
-          className="flex flex-col items-center gap-2 text-center px-3 max-w-sm"
+          className="flex flex-col items-center gap-2.5 text-center px-3 max-w-sm"
         >
           <p className="text-xs sm:text-sm font-medium text-white leading-snug">
-            Press &amp; hold the image above to save it (or take a screenshot), then add it to your Instagram Story.
+            Press &amp; hold the image (or screenshot) to add it to your Story, or open in {env.isAndroid ? 'Chrome' : 'Safari'} for direct sharing.
           </p>
           {env.isInApp &&
             (env.isAndroid ? (
               <a
                 href={androidChromeUrl}
-                className="inline-flex items-center gap-1.5 px-4 min-h-[38px] rounded-full bg-white text-[#17151F] text-xs font-bold"
+                className="inline-flex items-center justify-center gap-2 px-5 min-h-[42px] rounded-full bg-[var(--accent)] text-[#17151F] text-xs sm:text-sm font-bold border-[1.5px] border-white/20"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Open in Chrome for 1-tap download
+                <Instagram className="w-4 h-4" />
+                Open in Chrome to share to Story
               </a>
             ) : (
               <button
                 type="button"
                 onClick={handleCopyBrowserLink}
-                className="inline-flex items-center gap-1.5 px-4 min-h-[38px] rounded-full bg-white text-[#17151F] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 min-h-[42px] rounded-full bg-white text-[#17151F] text-xs sm:text-sm font-bold cursor-pointer"
               >
                 {copiedBrowserLink ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <Check className="w-4 h-4 text-emerald-600" />
                 ) : (
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  <ExternalLink className="w-4 h-4" />
                 )}
                 {copiedBrowserLink ? 'Link copied for Safari' : 'Copy link for Safari'}
               </button>
@@ -352,6 +375,84 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
         </div>
       </div>
     ) : null;
+
+  const browserDownloadModal = showBrowserDownloadPrompt ? (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Open in browser to download"
+      onClick={() => setShowBrowserDownloadPrompt(false)}
+      style={{
+        position: 'fixed',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        zIndex: 99998,
+        backgroundColor: 'rgba(23, 21, 31, 0.72)',
+      }}
+      className="flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-[22px] bg-[var(--card)] border-[1.5px] border-[var(--hairline)] p-5 space-y-4 shadow-[var(--shadow-pop)] animate-rise"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h3 className="font-display text-lg font-extrabold text-[var(--ink)]">
+              {env.isAndroid ? 'Open in Chrome to download' : 'Open in Safari to download'}
+            </h3>
+            <p className="text-sm text-[var(--ink-soft)] leading-relaxed">
+              {env.isAndroid
+                ? "Instagram's built-in browser blocks direct file downloads. Open this exact card in Chrome to save the PNG image in one tap."
+                : "Instagram's built-in browser blocks direct file downloads. Tap ··· (top-right) → Open in Safari, or copy the link below."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowBrowserDownloadPrompt(false)}
+            aria-label="Close download dialog"
+            className="min-h-[36px] min-w-[36px] rounded-full flex items-center justify-center border-[1.5px] border-[var(--hairline)] text-[var(--ink-soft)] cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          {env.isAndroid ? (
+            <a
+              href={androidChromeUrl}
+              className="inline-flex items-center justify-center gap-2 w-full min-h-[46px] px-5 rounded-full bg-[var(--accent)] text-[#17151F] border-[1.5px] border-[var(--ink)] text-sm font-bold shadow-[0_2px_0_var(--ink)]"
+            >
+              <ExternalLink className="w-4 h-4" />
+              Open in Chrome to download
+            </a>
+          ) : (
+            <Button size="md" fullWidth onClick={handleCopyBrowserLink}>
+              {copiedBrowserLink ? (
+                <Check className="w-4 h-4" />
+              ) : (
+                <ExternalLink className="w-4 h-4" />
+              )}
+              {copiedBrowserLink ? 'Link copied for Safari' : 'Copy link for Safari'}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="md"
+            fullWidth
+            onClick={() => {
+              setShowBrowserDownloadPrompt(false);
+              openFullscreen();
+            }}
+          >
+            <Maximize2 className="w-4 h-4" />
+            View card here instead
+          </Button>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <>
@@ -552,7 +653,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
               <p className="text-xs text-[var(--ink-soft)] leading-relaxed pt-0.5">
                 {shareSupported && !env.isInApp
                   ? `Tap "Share to Instagram Story" and choose Instagram → Stories. Paste the copied link into a Link sticker so friends can jump straight to #${confession.number}.`
-                  : `Tap "Save image" or press and hold the card, then open Instagram → Your Story and pick it from your gallery. Paste the copied link into a Link sticker for #${confession.number}.`}
+                  : `Tap "Share to Instagram Story" to share directly, or tap "Save image" to download the PNG card in ${env.isIOS ? 'Safari' : 'Chrome'}.`}
               </p>
 
               {env.isInApp && (
@@ -587,6 +688,10 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
           </div>
         </div>
       </Modal>
+
+      {browserDownloadModal && typeof document !== 'undefined'
+        ? createPortal(browserDownloadModal, document.body)
+        : browserDownloadModal}
 
       {fullscreenOverlay && typeof document !== 'undefined'
         ? createPortal(fullscreenOverlay, document.body)

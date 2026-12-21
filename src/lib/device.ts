@@ -143,8 +143,14 @@ export function buildConfessionShareUrl(confessionNumber: number): string {
   return `${window.location.origin}/?c=${confessionNumber}`;
 }
 
-export function buildStoryHandoffUrl(confessionNumber: number): string {
-  return `${window.location.origin}/?story=${confessionNumber}`;
+export function buildStoryHandoffUrl(
+  confessionNumber: number,
+  options?: { theme?: string; sticker?: string }
+): string {
+  const params = new URLSearchParams({ story: String(confessionNumber) });
+  if (options?.theme) params.set('theme', options.theme);
+  if (options?.sticker) params.set('sticker', options.sticker);
+  return `${window.location.origin}/?${params.toString()}`;
 }
 
 export function buildAndroidChromeIntentUrl(targetUrl: string): string {
