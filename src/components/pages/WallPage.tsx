@@ -112,7 +112,7 @@ export const WallPage: React.FC<WallPageProps> = ({
             <WavyUnderline className="mt-1 max-w-[170px] sm:max-w-[200px]" />
           </h1>
           <p className="mt-2.5 sm:mt-3 text-sm sm:text-base text-[var(--ink-soft)]">
-            Real stories from Sharda University Agra students, updated live.
+            Real stories from Sharda University Agra Students, updated live.
           </p>
         </div>
         <Button onClick={() => navigate('confess')} className="w-full sm:w-auto">
