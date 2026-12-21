@@ -33,7 +33,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <>
       <header className="sticky top-0 z-30 bg-[var(--paper)]/92 backdrop-blur-md border-b-[1.5px] border-[var(--hairline)]">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-[64px] sm:h-[84px] flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-[72px] sm:h-[84px] flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => navigate('home')}
@@ -44,7 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
                 src="/assets/aistudio/1000268062-removebg-preview__1__e1161f3d.png"
                 alt="Shardagram Agra logo"
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 sm:w-16 sm:h-16 object-contain scale-125 dark:invert dark:hue-rotate-180 transition-[filter]"
+                className="w-12 h-12 sm:w-16 sm:h-16 object-contain scale-110 sm:scale-125 dark:invert dark:hue-rotate-180 transition-[filter]"
               />
             </span>
             <span className="flex items-baseline truncate">

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -32,9 +33,10 @@ export const Modal: React.FC<ModalProps> = ({
 
   if (!open) return null;
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#17151F]/55 backdrop-blur-[2px]"
+      className="fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#17151F]/55 backdrop-blur-[2px]"
+      style={{ zIndex: 9000, backgroundColor: 'rgba(23, 21, 31, 0.58)' }}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -42,7 +44,7 @@ export const Modal: React.FC<ModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidthClass} max-h-[92vh] max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-[24px] sm:rounded-[24px] bg-[var(--card)] border-[1.5px] border-[var(--hairline)] px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:p-6 shadow-[var(--shadow-pop)] animate-rise`}
+        className={`w-full ${maxWidthClass} max-h-[92vh] max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-[24px] sm:rounded-[24px] bg-[var(--card)] border-[1.5px] border-[var(--hairline)] px-4 sm:px-6 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:py-6 shadow-[var(--shadow-pop)] animate-rise`}
       >
         <div
           aria-hidden="true"
@@ -56,7 +58,7 @@ export const Modal: React.FC<ModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] rounded-full flex items-center justify-center border-[1.5px] border-[var(--hairline)] text-[var(--ink-soft)] hover:text-[var(--ink)] hover:border-[var(--ink)] transition-colors cursor-pointer shrink-0"
+            className="min-h-[42px] min-w-[42px] sm:min-h-[40px] sm:min-w-[40px] rounded-full flex items-center justify-center border-[1.5px] border-[var(--hairline)] text-[var(--ink-soft)] hover:text-[var(--ink)] hover:border-[var(--ink)] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -65,4 +67,6 @@ export const Modal: React.FC<ModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 };

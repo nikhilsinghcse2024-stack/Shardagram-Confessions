@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Download,
@@ -79,11 +80,23 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedBrowserLink, setCopiedBrowserLink] = useState(false);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const fullscreenOpenedAtRef = useRef(0);
 
   const previewWrapRef = useRef<HTMLDivElement>(null);
-  const [previewWidth, setPreviewWidth] = useState(252);
+  const [previewWidth, setPreviewWidth] = useState(236);
 
   const env = useMemo(() => detectBrowserEnv(), []);
+
+  const openFullscreen = () => {
+    fullscreenOpenedAtRef.current = Date.now();
+    setFullscreenOpen(true);
+  };
+
+  const closeFullscreenOnBackdrop = () => {
+    // Prevent slow Android WebView tap events from closing the overlay immediately on open.
+    if (Date.now() - fullscreenOpenedAtRef.current < 350) return;
+    setFullscreenOpen(false);
+  };
 
   useEffect(() => {
     if (!confession) return;
@@ -100,7 +113,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
     const el = previewWrapRef.current;
     if (!el) return;
     const update = () => {
-      const next = Math.max(200, Math.min(280, Math.floor(el.clientWidth)));
+      const next = Math.max(196, Math.min(264, Math.floor(el.clientWidth)));
       setPreviewWidth(next);
     };
     update();
@@ -182,9 +195,15 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
   };
 
   const handleShareToStory = async () => {
+    if (env.isInApp) {
+      await ensureReadyBlob();
+      openFullscreen();
+      return;
+    }
+
     setBusyAction('share');
     try {
-      // Keep native share call synchronous inside the tap gesture when available.
+      // Keep native share call synchronous inside the tap gesture on iOS Safari / Android Chrome.
       if (rendered?.blob && shareSupported && !rendering) {
         const file = new File([rendered.blob], filename, { type: 'image/png' });
         await navigator.share({
@@ -208,13 +227,6 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
         return;
       }
 
-      if (env.isInApp) {
-        // Stay seamlessly inside Instagram's browser with the full-screen saveable card.
-        setFullscreenOpen(true);
-        showToast('Press & hold the card image to save it, then add to your Story.', 'info');
-        return;
-      }
-
       downloadBlob(blob, filename);
       showToast(
         'Story image saved! Open Instagram → Your Story and pick it from your gallery.',
@@ -222,11 +234,6 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
       );
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
-      if (env.isInApp) {
-        setFullscreenOpen(true);
-        showToast('Press & hold the card image to save it, then add to your Story.', 'info');
-        return;
-      }
       try {
         const blob = await ensureReadyBlob();
         downloadBlob(blob, filename);
@@ -235,8 +242,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
           'success'
         );
       } catch {
-        setFullscreenOpen(true);
-        showToast('Press and hold the card image to save it to your gallery.', 'info');
+        openFullscreen();
       }
     } finally {
       setBusyAction(null);
@@ -247,17 +253,13 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
     setBusyAction('download');
     try {
       const blob = await ensureReadyBlob();
-      try {
-        downloadBlob(blob, filename);
-      } catch {
-        // ignore download restriction inside sandboxed WebView
-      }
       if (env.isInApp) {
-        setFullscreenOpen(true);
-        showToast('Press & hold the image to save it to your gallery.', 'info');
-      } else {
-        showToast(`Story card #${confession.number} saved!`, 'success');
+        // Stay cleanly inside Instagram's browser with the full-screen saveable PNG card.
+        openFullscreen();
+        return;
       }
+      downloadBlob(blob, filename);
+      showToast(`Story card #${confession.number} saved!`, 'success');
     } catch {
       showToast('Could not save story image. Please try again.', 'error');
     } finally {
@@ -277,6 +279,80 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
     }
   };
 
+  const fullscreenOverlay =
+    fullscreenOpen && rendered ? (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Full-screen Story card #${confession.number}`}
+        onClick={closeFullscreenOnBackdrop}
+        style={{
+          position: 'fixed',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          zIndex: 99999,
+          backgroundColor: 'rgba(0, 0, 0, 0.96)',
+        }}
+        className="flex flex-col items-center justify-center px-4 py-6 gap-3"
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setFullscreenOpen(false);
+          }}
+          aria-label="Close full-screen preview"
+          style={{ top: 'max(14px, env(safe-area-inset-top, 0px))' }}
+          className="fixed right-4 min-h-[44px] min-w-[44px] px-3 rounded-full bg-white/18 text-white flex items-center justify-center gap-1.5 text-sm font-semibold cursor-pointer border border-white/25"
+        >
+          <X className="w-4 h-4" />
+          <span>Done</span>
+        </button>
+
+        <img
+          src={rendered.dataUrl}
+          alt={`Shardagram Confession #${confession.number} Instagram Story card`}
+          onClick={(e) => e.stopPropagation()}
+          style={{ maxHeight: '76vh', maxWidth: '100%' }}
+          className="max-h-[76dvh] w-auto rounded-[16px] object-contain shadow-2xl select-auto"
+        />
+
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="flex flex-col items-center gap-2 text-center px-3 max-w-sm"
+        >
+          <p className="text-xs sm:text-sm font-medium text-white leading-snug">
+            Press &amp; hold the image above to save it (or take a screenshot), then add it to your Instagram Story.
+          </p>
+          {env.isInApp &&
+            (env.isAndroid ? (
+              <a
+                href={androidChromeUrl}
+                className="inline-flex items-center gap-1.5 px-4 min-h-[38px] rounded-full bg-white text-[#17151F] text-xs font-bold"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Open in Chrome for 1-tap download
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={handleCopyBrowserLink}
+                className="inline-flex items-center gap-1.5 px-4 min-h-[38px] rounded-full bg-white text-[#17151F] text-xs font-bold cursor-pointer"
+              >
+                {copiedBrowserLink ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <ExternalLink className="w-3.5 h-3.5" />
+                )}
+                {copiedBrowserLink ? 'Link copied for Safari' : 'Copy link for Safari'}
+              </button>
+            ))}
+        </div>
+      </div>
+    ) : null;
+
   return (
     <>
       <Modal
@@ -285,14 +361,14 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
         title={`Share #${confession.number} to Story`}
         maxWidthClass="max-w-3xl"
       >
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-start">
           {/* Real 1080x1920 PNG Preview */}
           <div
             ref={previewWrapRef}
             className="md:col-span-6 flex flex-col items-center w-full min-w-0"
           >
             <div
-              className="relative rounded-[22px] border-[1.5px] border-[var(--hairline)] overflow-hidden shadow-[var(--shadow-pop)] flex items-center justify-center"
+              className="relative rounded-[20px] border-[1.5px] border-[var(--hairline)] overflow-hidden shadow-[var(--shadow-pop)] flex items-center justify-center"
               style={{
                 width: previewWidth,
                 height: previewHeight,
@@ -304,8 +380,11 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
                   src={rendered.dataUrl}
                   alt={`Shardagram Confession #${confession.number} Instagram Story card`}
                   draggable={true}
+                  onClick={() => {
+                    if (!rendering) openFullscreen();
+                  }}
                   className={[
-                    'w-full h-full object-contain select-auto transition-opacity duration-150',
+                    'w-full h-full object-contain select-auto cursor-pointer transition-opacity duration-150',
                     rendering ? 'opacity-65' : 'opacity-100',
                   ].join(' ')}
                 />
@@ -314,11 +393,11 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
               {rendered && !rendering && (
                 <button
                   type="button"
-                  onClick={() => setFullscreenOpen(true)}
+                  onClick={openFullscreen}
                   aria-label="Open full-screen card preview"
-                  className="absolute bottom-2.5 right-2.5 min-h-[36px] min-w-[36px] px-2.5 rounded-full bg-[var(--card)]/90 border border-[var(--hairline)] text-[var(--ink)] flex items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer shadow-sm"
+                  className="absolute bottom-2.5 right-2.5 min-h-[34px] px-2.5 rounded-full bg-[var(--card)]/92 border border-[var(--hairline)] text-[var(--ink)] flex items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer shadow-sm"
                 >
-                  <Maximize2 className="w-3.5 h-3.5" />
+                  <Maximize2 className="w-3 h-3" />
                   <span>Full</span>
                 </button>
               )}
@@ -353,18 +432,18 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
               )}
             </div>
 
-            <p className="mt-2.5 text-xs text-[var(--ink-mute)] text-center">
+            <p className="mt-2 text-xs text-[var(--ink-mute)] text-center">
               Ready for Instagram Story (1080×1920 PNG)
             </p>
           </div>
 
           {/* Customization & Actions */}
-          <div className="md:col-span-6 space-y-5">
-            <div className="space-y-2.5">
+          <div className="md:col-span-6 space-y-4 sm:space-y-5">
+            <div className="space-y-2">
               <span className="block text-sm font-bold text-[var(--ink)]">
                 Card vibe
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {STORY_THEME_OPTIONS.map((t) => {
                   const active = selectedTheme === t.id;
                   return (
@@ -374,7 +453,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
                       aria-pressed={active}
                       onClick={() => setSelectedTheme(t.id)}
                       className={[
-                        'inline-flex items-center gap-2 px-3 min-h-[40px] rounded-full text-xs sm:text-sm font-medium border-[1.5px] cursor-pointer transition-colors whitespace-nowrap',
+                        'inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[38px] rounded-full text-xs sm:text-[13px] font-medium border-[1.5px] cursor-pointer transition-colors whitespace-nowrap',
                         active
                           ? 'bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]'
                           : 'bg-[var(--paper)] text-[var(--ink)] border-[var(--hairline)] hover:border-[var(--ink)]',
@@ -382,7 +461,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
                     >
                       <span
                         aria-hidden="true"
-                        className="w-3.5 h-3.5 rounded-full border border-black/25 shrink-0"
+                        className="w-3 h-3 rounded-full border border-black/25 shrink-0"
                         style={{ backgroundColor: t.swatch }}
                       />
                       <span>{t.label}</span>
@@ -392,11 +471,11 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
               </div>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <span className="block text-sm font-bold text-[var(--ink)]">
                 Sticker badge
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5 sm:gap-2">
                 {VIBE_STICKERS.map((s) => {
                   const active = stickerId === s.id;
                   return (
@@ -406,7 +485,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
                       aria-pressed={active}
                       onClick={() => setStickerId(s.id)}
                       className={[
-                        'inline-flex items-center px-3 min-h-[40px] rounded-full text-xs font-medium border-[1.5px] cursor-pointer transition-colors whitespace-nowrap',
+                        'inline-flex items-center px-2.5 sm:px-3 min-h-[36px] rounded-full text-xs font-medium border-[1.5px] cursor-pointer transition-colors whitespace-nowrap',
                         active
                           ? 'bg-[var(--accent)] text-[#17151F] border-[var(--ink)]'
                           : 'bg-[var(--paper)] text-[var(--ink-soft)] border-[var(--hairline)] hover:border-[var(--ink)] hover:text-[var(--ink)]',
@@ -419,7 +498,7 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-2 border-t-[1.5px] border-[var(--hairline)]">
+            <div className="space-y-2.5 pt-3 border-t-[1.5px] border-[var(--hairline)]">
               <Button
                 size="lg"
                 fullWidth
@@ -435,43 +514,49 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
                   ? 'Opening share sheet...'
                   : 'Share to Instagram Story'}
               </Button>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <Button
                   variant="outline"
                   size="md"
                   fullWidth
+                  className="px-3 sm:px-5 text-[13px] sm:text-sm gap-1.5"
                   disabled={busyAction !== null || rendering || renderError}
                   onClick={handleDownload}
                 >
                   {busyAction === 'download' ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                   ) : (
-                    <Download className="w-4 h-4" />
+                    <Download className="w-4 h-4 shrink-0" />
                   )}
-                  {busyAction === 'download' ? 'Saving...' : 'Save image'}
+                  <span className="truncate">
+                    {busyAction === 'download' ? 'Saving...' : 'Save image'}
+                  </span>
                 </Button>
                 <Button
                   variant="outline"
                   size="md"
                   fullWidth
+                  className="px-3 sm:px-5 text-[13px] sm:text-sm gap-1.5"
                   onClick={handleCopyLink}
                 >
                   {copiedLink ? (
-                    <Check className="w-4 h-4 text-emerald-600" />
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
                   ) : (
-                    <Link2 className="w-4 h-4" />
+                    <Link2 className="w-4 h-4 shrink-0" />
                   )}
-                  {copiedLink ? 'Link copied' : 'Copy link'}
+                  <span className="truncate">
+                    {copiedLink ? 'Link copied' : 'Copy link'}
+                  </span>
                 </Button>
               </div>
-              <p className="text-xs text-[var(--ink-soft)] leading-relaxed pt-1">
+              <p className="text-xs text-[var(--ink-soft)] leading-relaxed pt-0.5">
                 {shareSupported && !env.isInApp
                   ? `Tap "Share to Instagram Story" and choose Instagram → Stories. Paste the copied link into a Link sticker so friends can jump straight to #${confession.number}.`
                   : `Tap "Save image" or press and hold the card, then open Instagram → Your Story and pick it from your gallery. Paste the copied link into a Link sticker for #${confession.number}.`}
               </p>
 
               {env.isInApp && (
-                <div className="pt-1 flex items-center justify-start">
+                <div className="pt-0.5 flex items-center justify-start">
                   {env.isAndroid ? (
                     <a
                       href={androidChromeUrl}
@@ -503,34 +588,9 @@ export const StoryShareModal: React.FC<StoryShareModalProps> = ({
         </div>
       </Modal>
 
-      {/* Fullscreen press-and-hold / screenshot save overlay */}
-      {fullscreenOpen && rendered && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Full-screen Story card #${confession.number}`}
-          onClick={() => setFullscreenOpen(false)}
-          className="fixed inset-0 z-[70] bg-black/92 flex flex-col items-center justify-center p-4 gap-3"
-        >
-          <button
-            type="button"
-            onClick={() => setFullscreenOpen(false)}
-            aria-label="Close full-screen preview"
-            className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-4 min-h-[44px] min-w-[44px] rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-          <img
-            src={rendered.dataUrl}
-            alt={`Shardagram Confession #${confession.number} Instagram Story card`}
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[82vh] max-h-[82dvh] max-w-full rounded-[16px] object-contain shadow-2xl"
-          />
-          <p className="text-xs text-white/85 text-center px-4">
-            Press &amp; hold the image to save it (or take a screenshot), then upload to your Instagram Story.
-          </p>
-        </div>
-      )}
+      {fullscreenOverlay && typeof document !== 'undefined'
+        ? createPortal(fullscreenOverlay, document.body)
+        : fullscreenOverlay}
     </>
   );
 };
