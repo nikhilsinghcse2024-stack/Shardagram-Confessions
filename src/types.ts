@@ -178,9 +178,9 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   submissionsOpen: true,
   rateLimitPerHour: 3,
   rulesIntro:
-    'Shardagram Confessions is a safe, anonymous corner for Sharda University Agra students to share funny moments, campus stories, crushes, and honest thoughts. Automated safety checks block personal details and banned words before posts go live, and anything reported 3 times is automatically hidden for review.',
+    'Shardagram Confessions is a safe, anonymous corner for Sharda University Agra Students to share funny moments, campus stories, crushes and honest thoughts. Automated safety checks block personal details and banned words before posts go live, anything reported 3 times is automatically hidden for review.',
   rulesNeverPost: [
-    'Full names, nicknames that point to one person, or any identifying details of students, staff, or teachers.',
+    'Full names, nicknames that point to one person or any identifying details of Students, Staff or teachers.',
     'Phone numbers, emails, WhatsApp links, Instagram/Snapchat @handles, or external URLs.',
     'Roll numbers, ERP IDs, room numbers with names, or hostel block call-outs targeting someone.',
     'Accusations of crimes, cheating, or misconduct aimed at identifiable people.',

@@ -21,13 +21,13 @@ const STEPS = [
   {
     num: '1',
     title: 'Write anonymously',
-    body: 'Share a campus crush, hostel story, or late-night thought. No login, no name, no IP saved.',
+    body: 'Share a Campus Crush, Hostel story or late-night thought. No login, No name, No IP saved.',
     bg: 'bg-[var(--peach)]',
   },
   {
     num: '2',
     title: 'Instant safety check',
-    body: 'Automated checks block phone numbers, emails, @handles, links, roll numbers, and banned words right away.',
+    body: 'Automated checks block phone numbers, emails, @handles, links, roll numbers and banned words right away.',
     bg: 'bg-[var(--lavender)]',
   },
   {
@@ -96,7 +96,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </h1>
 
           <p className="mt-5 sm:mt-6 text-[15px] sm:text-lg text-[var(--ink-soft)] leading-relaxed max-w-xl mx-auto">
-            The confession wall of Sharda University Agra students. No names, no logins, no judgement.
+            The Confession Wall of Sharda University Agra Students. No names, No logins, No judgement.
           </p>
 
           <div className="mt-7 sm:mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 max-w-xs sm:max-w-none mx-auto">

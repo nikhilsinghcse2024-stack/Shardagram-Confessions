@@ -231,11 +231,20 @@ export function subscribePublicSettings(
         rateLimitPerHour:
           typeof d.rateLimitPerHour === 'number' ? d.rateLimitPerHour : 3,
         rulesIntro:
-          typeof d.rulesIntro === 'string'
+          typeof d.rulesIntro === 'string' &&
+          d.rulesIntro !==
+            'Shardagram Confessions is a safe, anonymous corner for Sharda University Agra students to share funny moments, campus stories, crushes, and honest thoughts. Every post is reviewed by student moderators before it goes live.' &&
+          d.rulesIntro !==
+            'Shardagram Confessions is a safe, anonymous corner for Sharda University Agra students to share funny moments, campus stories, crushes, and honest thoughts. Automated safety checks block personal details and banned words before posts go live, and anything reported 3 times is automatically hidden for review.'
             ? d.rulesIntro
             : DEFAULT_PUBLIC_SETTINGS.rulesIntro,
         rulesNeverPost: Array.isArray(d.rulesNeverPost)
-          ? (d.rulesNeverPost as string[])
+          ? (d.rulesNeverPost as string[]).map((rule) =>
+              rule ===
+              'Full names, nicknames that point to one person, or any identifying details of students, staff, or teachers.'
+                ? DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[0]
+                : rule
+            )
           : DEFAULT_PUBLIC_SETTINGS.rulesNeverPost,
         updatedAt: toDate(d.updatedAt),
       });
