@@ -26,6 +26,7 @@ import { ToastProvider, useToast } from './components/ui/Toast';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { ConfessionModal, ReportModal } from './components/ConfessionModal';
+import { SplashPreview } from './components/SplashPreview';
 import { HomePage } from './components/pages/HomePage';
 import { WallPage } from './components/pages/WallPage';
 import { ConfessPage } from './components/pages/ConfessPage';
@@ -220,6 +221,7 @@ function AppInner() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--paper)] text-[var(--ink)]">
+      <SplashPreview />
       <Header
         route={route}
         navigate={navigate}
