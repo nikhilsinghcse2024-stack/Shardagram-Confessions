@@ -11,7 +11,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { CommentItem, Confession, PublicSettings, ReportItem } from '../../types';
-import { auth, googleProvider } from '../../lib/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db, googleProvider } from '../../lib/firebase';
 import {
   subscribeAllCommentsAdmin,
   subscribeAllConfessionsAdmin,
@@ -58,8 +59,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({ settings }) => {
         const resp = await fetch(
           `/api/admin/allowlist-status?email=${encodeURIComponent(nextUser.email)}`
         );
-        const data = (await resp.json()) as { allowed?: boolean };
-        setAllowed(Boolean(data.allowed));
+        const ct = resp.headers.get('content-type') || '';
+        if (resp.ok && ct.includes('application/json')) {
+          const data = (await resp.json()) as { allowed?: boolean };
+          setAllowed(Boolean(data.allowed));
+          return;
+        }
+      } catch {
+        // Backend API unavailable (e.g. static hosting like Vercel) — verify via Firestore rules.
+      }
+      try {
+        await getDoc(doc(db, 'settings', 'moderation'));
+        setAllowed(true);
       } catch {
         setAllowed(false);
       }

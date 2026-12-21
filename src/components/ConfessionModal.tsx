@@ -5,7 +5,6 @@ import {
   Confession,
   REACTION_META,
   ReactionKey,
-  ScreeningResult,
 } from '../types';
 import {
   buildConfessionShareUrl,
@@ -20,6 +19,7 @@ import {
   submitReport,
   subscribeApprovedComments,
 } from '../lib/store';
+import { screenCommentSubmission } from '../lib/screening';
 import { Button } from './ui/Button';
 import { Modal } from './ui/Modal';
 import { useToast } from './ui/Toast';
@@ -100,18 +100,13 @@ export const ConfessionModal: React.FC<ConfessionModalProps> = ({
     setSubmitting(true);
     setCommentError('');
     try {
-      const resp = await fetch('/api/screen-comment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: clean,
-          honeypot,
-          deviceId: getOrCreateDeviceId(),
-        }),
+      const { ok, result: data } = await screenCommentSubmission({
+        text: clean,
+        honeypot,
+        deviceId: getOrCreateDeviceId(),
       });
-      const data = (await resp.json()) as ScreeningResult & { error?: string };
-      if (!resp.ok) {
-        setCommentError(data.message || data.error || 'Could not submit comment.');
+      if (!ok) {
+        setCommentError(data.message || 'Could not submit comment.');
         return;
       }
       if (data.decision === 'care') {

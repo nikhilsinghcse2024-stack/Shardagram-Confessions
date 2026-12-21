@@ -8,7 +8,6 @@ import {
   PASTEL_ORDER,
   PastelKey,
   PublicSettings,
-  ScreeningResult,
 } from '../../types';
 import {
   clearDraft,
@@ -17,6 +16,7 @@ import {
   saveDraft,
 } from '../../lib/device';
 import { submitScreenedConfession } from '../../lib/store';
+import { screenConfessionSubmission } from '../../lib/screening';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Card';
 import { CircleDoodle, StarDoodle, WavyUnderline } from '../ui/Doodles';
@@ -113,26 +113,20 @@ export const ConfessPage: React.FC<ConfessPageProps> = ({ settings, navigate }) 
 
     setSubmitting(true);
     try {
-      const resp = await fetch('/api/screen-confession', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: clean,
-          category,
-          mood,
-          replyTo: parsedReply,
-          honeypot,
-          elapsedMs: Date.now() - mountTimeRef.current,
-          deviceId: getOrCreateDeviceId(),
-          rateLimitPerHour: settings.rateLimitPerHour || 3,
-        }),
+      const { ok, result: data } = await screenConfessionSubmission({
+        text: clean,
+        category,
+        mood,
+        replyTo: parsedReply,
+        honeypot,
+        elapsedMs: Date.now() - mountTimeRef.current,
+        deviceId: getOrCreateDeviceId(),
+        rateLimitPerHour: settings.rateLimitPerHour || 3,
       });
 
-      const data = (await resp.json()) as ScreeningResult & { error?: string };
-
-      if (!resp.ok) {
+      if (!ok) {
         setErrorMsg(
-          data.message || data.error || 'Please review your confession and try again.'
+          data.message || 'Please review your confession and try again.'
         );
         if (Array.isArray(data.flaggedPhrases) && data.flaggedPhrases.length > 0) {
           setFlaggedList(data.flaggedPhrases);
