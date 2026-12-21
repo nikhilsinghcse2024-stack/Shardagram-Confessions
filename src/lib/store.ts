@@ -239,12 +239,51 @@ export function subscribePublicSettings(
             ? d.rulesIntro
             : DEFAULT_PUBLIC_SETTINGS.rulesIntro,
         rulesNeverPost: Array.isArray(d.rulesNeverPost)
-          ? (d.rulesNeverPost as string[]).map((rule) =>
-              rule ===
-              'Full names, nicknames that point to one person, or any identifying details of students, staff, or teachers.'
-                ? DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[0]
-                : rule
-            )
+          ? (d.rulesNeverPost as string[]).map((rule) => {
+              if (
+                rule ===
+                'Full names, nicknames that point to one person, or any identifying details of students, staff, or teachers.'
+              ) {
+                return DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[0];
+              }
+              if (
+                rule ===
+                'Phone numbers, emails, WhatsApp links, Instagram/Snapchat @handles, or external URLs.'
+              ) {
+                return DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[1];
+              }
+              if (
+                rule ===
+                'Roll numbers, ERP IDs, room numbers with names, or hostel block call-outs targeting someone.'
+              ) {
+                return DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[2];
+              }
+              if (
+                rule ===
+                'Accusations of crimes, cheating, or misconduct aimed at identifiable people.'
+              ) {
+                return DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[3];
+              }
+              if (
+                rule ===
+                'Explicit sexual content, non-consensual photos/rumours, or body shaming.'
+              ) {
+                return DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[4];
+              }
+              if (
+                rule ===
+                'Hate speech, slurs, ragging threats, bullying, or targeted harassment.'
+              ) {
+                return DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[5];
+              }
+              if (
+                rule ===
+                'Ads, promotional spam, or copy-pasted chain messages.'
+              ) {
+                return DEFAULT_PUBLIC_SETTINGS.rulesNeverPost[7];
+              }
+              return rule;
+            })
           : DEFAULT_PUBLIC_SETTINGS.rulesNeverPost,
         updatedAt: toDate(d.updatedAt),
       });

@@ -48,7 +48,7 @@ export const RulesPage: React.FC<RulesPageProps> = ({ settings, navigate }) => (
         </h2>
       </div>
       <p className="text-[15px] text-[var(--ink)] leading-relaxed">
-        Public visitors never create an account, log in, or share an email. When you submit a confession, we store only the text, category, optional mood, and timestamp. We never store your IP address, browser user agent, or any user ID alongside a submission.
+        Public visitors never create an account, log in or share an email. When you submit a confession, we store only the text, category, optional mood and timestamp. We never store your IP address, browser user agent or any user ID alongside a submission.
       </p>
       <p className="text-[15px] text-[var(--ink-soft)] leading-relaxed">
         To stop spam, our server uses a short-lived, salted hash in memory that automatically expires within 1 hour. It is never linked to your confession.

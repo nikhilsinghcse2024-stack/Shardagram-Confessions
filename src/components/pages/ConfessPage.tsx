@@ -294,7 +294,7 @@ export const ConfessPage: React.FC<ConfessPageProps> = ({ settings, navigate }) 
             className={`w-full rounded-[16px] sm:rounded-[18px] border-[1.5px] border-[var(--ink)]/20 p-3.5 sm:p-4 text-base sm:text-[15.5px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-mute)]/70 focus:outline-none focus:border-[var(--ink)] resize-y transition-colors pastel-${pastel}`}
           />
           <p className="text-xs text-[var(--ink-mute)]">
-            Minimum {MIN_LEN} characters. Please don&apos;t include names, phone numbers, @handles, or roll numbers.
+            Minimum {MIN_LEN} characters. Please don&apos;t include names, phone numbers, @handles or roll numbers.
           </p>
         </div>
 
