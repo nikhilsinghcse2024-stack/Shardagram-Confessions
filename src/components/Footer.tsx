@@ -32,7 +32,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => (
           </p>
         </div>
         <p className="text-sm text-[var(--ink-soft)]">
-          Run by students. Not an official university page.
+          Run by Students. Not an Official University page.
         </p>
       </div>
 

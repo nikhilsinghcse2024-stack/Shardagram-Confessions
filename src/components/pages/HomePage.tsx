@@ -84,7 +84,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <div className="max-w-3xl mx-auto text-center px-4">
           <div className="inline-flex items-center rounded-full px-3.5 sm:px-4 py-1.5 text-xs sm:text-sm font-medium bg-[var(--butter)] border-[1.5px] border-[var(--ink)]/20 text-[var(--ink)] mb-5 sm:mb-6">
-            Anonymous · Moderated · By students
+            Anonymous · Moderated · By Students
           </div>
 
           <h1 className="font-display font-extrabold text-[36px] sm:text-[56px] leading-[1.06] tracking-[-0.03em] text-[var(--ink)] [text-wrap:balance]">
