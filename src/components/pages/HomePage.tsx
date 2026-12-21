@@ -15,6 +15,7 @@ interface HomePageProps {
   onToggleReaction: (confession: Confession, key: ReactionKey) => void;
   onOpenDetail: (confession: Confession) => void;
   onOpenReport: (confession: Confession) => void;
+  onOpenStory: (confession: Confession) => void;
 }
 
 const STEPS = [
@@ -47,6 +48,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onToggleReaction,
   onOpenDetail,
   onOpenReport,
+  onOpenStory,
 }) => {
   const displayPublished =
     stats.publishedCount > 0 ? stats.publishedCount : latestConfessions.length;
@@ -193,6 +195,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onToggleReaction={onToggleReaction}
                 onOpenDetail={onOpenDetail}
                 onOpenReport={onOpenReport}
+                onOpenStory={onOpenStory}
               />
             ))}
           </div>

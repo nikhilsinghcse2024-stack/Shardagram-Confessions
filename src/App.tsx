@@ -26,6 +26,7 @@ import { ToastProvider, useToast } from './components/ui/Toast';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { ConfessionModal, ReportModal } from './components/ConfessionModal';
+import { StoryShareModal } from './components/StoryShareModal';
 import { SplashPreview } from './components/SplashPreview';
 import { HomePage } from './components/pages/HomePage';
 import { WallPage } from './components/pages/WallPage';
@@ -89,6 +90,7 @@ function AppInner() {
   );
   const [activeConfession, setActiveConfession] = useState<Confession | null>(null);
   const [reportTarget, setReportTarget] = useState<Confession | null>(null);
+  const [storyTarget, setStoryTarget] = useState<Confession | null>(null);
 
   // Sync theme class on <html>
   useEffect(() => {
@@ -240,6 +242,7 @@ function AppInner() {
             onToggleReaction={handleToggleReaction}
             onOpenDetail={setActiveConfession}
             onOpenReport={setReportTarget}
+            onOpenStory={setStoryTarget}
           />
         )}
         {route === 'wall' && (
@@ -254,6 +257,7 @@ function AppInner() {
             onToggleReaction={handleToggleReaction}
             onOpenDetail={setActiveConfession}
             onOpenReport={setReportTarget}
+            onOpenStory={setStoryTarget}
             navigate={navigate}
           />
         )}
@@ -268,6 +272,7 @@ function AppInner() {
             onToggleReaction={handleToggleReaction}
             onOpenDetail={setActiveConfession}
             onOpenReport={setReportTarget}
+            onOpenStory={setStoryTarget}
             navigate={navigate}
           />
         )}
@@ -304,11 +309,21 @@ function AppInner() {
           setActiveConfession(null);
           setReportTarget(c);
         }}
+        onOpenStory={(c) => {
+          setActiveConfession(null);
+          setStoryTarget(c);
+        }}
       />
 
       <ReportModal
         confession={reportTarget}
         onClose={() => setReportTarget(null)}
+      />
+
+      <StoryShareModal
+        confession={storyTarget}
+        onClose={() => setStoryTarget(null)}
+        appTheme={theme}
       />
     </div>
   );

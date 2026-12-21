@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Flag, HeartHandshake, Send, Share2 } from 'lucide-react';
+import { Flag, HeartHandshake, Instagram, Send, Share2 } from 'lucide-react';
 import {
   CommentItem,
   Confession,
@@ -31,6 +31,7 @@ interface ConfessionModalProps {
   onToggleRelate: (confession: Confession) => void;
   onToggleReaction: (confession: Confession, key: ReactionKey) => void;
   onOpenReport: (confession: Confession) => void;
+  onOpenStory?: (confession: Confession) => void;
 }
 
 export const ConfessionModal: React.FC<ConfessionModalProps> = ({
@@ -40,6 +41,7 @@ export const ConfessionModal: React.FC<ConfessionModalProps> = ({
   onToggleRelate,
   onToggleReaction,
   onOpenReport,
+  onOpenStory,
 }) => {
   const { showToast } = useToast();
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -208,7 +210,13 @@ export const ConfessionModal: React.FC<ConfessionModalProps> = ({
               );
             })}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenStory && (
+              <Button size="sm" onClick={() => onOpenStory(confession)}>
+                <Instagram className="w-3.5 h-3.5" />
+                Story card
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={handleShare}>
               <Share2 className="w-3.5 h-3.5" />
               Share

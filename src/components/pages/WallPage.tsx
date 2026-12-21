@@ -29,6 +29,7 @@ interface WallPageProps {
   onToggleReaction: (confession: Confession, key: ReactionKey) => void;
   onOpenDetail: (confession: Confession) => void;
   onOpenReport: (confession: Confession) => void;
+  onOpenStory: (confession: Confession) => void;
   navigate: (route: AppRoute) => void;
 }
 
@@ -59,6 +60,7 @@ export const WallPage: React.FC<WallPageProps> = ({
   onToggleReaction,
   onOpenDetail,
   onOpenReport,
+  onOpenStory,
   navigate,
 }) => {
   const [search, setSearch] = useState('');
@@ -171,6 +173,7 @@ export const WallPage: React.FC<WallPageProps> = ({
             onToggleReaction={onToggleReaction}
             onOpenDetail={onOpenDetail}
             onOpenReport={onOpenReport}
+            onOpenStory={onOpenStory}
           />
         )}
 
@@ -279,6 +282,7 @@ export const WallPage: React.FC<WallPageProps> = ({
                 onToggleReaction={onToggleReaction}
                 onOpenDetail={onOpenDetail}
                 onOpenReport={onOpenReport}
+                onOpenStory={onOpenStory}
               />
             ))}
           </div>

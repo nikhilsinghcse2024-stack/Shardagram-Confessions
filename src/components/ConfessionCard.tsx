@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Flag, MessageCircle, Pin, Share2 } from 'lucide-react';
+import { Flag, Instagram, MessageCircle, Pin, Share2 } from 'lucide-react';
 import { Confession, REACTION_META, ReactionKey } from '../types';
 import {
   buildConfessionShareUrl,
@@ -16,6 +16,7 @@ interface ConfessionCardProps {
   onToggleReaction: (confession: Confession, key: ReactionKey) => void;
   onOpenDetail: (confession: Confession) => void;
   onOpenReport: (confession: Confession) => void;
+  onOpenStory?: (confession: Confession) => void;
   featured?: boolean;
 }
 
@@ -26,6 +27,7 @@ export const ConfessionCard: React.FC<ConfessionCardProps> = ({
   onToggleReaction,
   onOpenDetail,
   onOpenReport,
+  onOpenStory,
   featured = false,
 }) => {
   const { showToast } = useToast();
@@ -174,19 +176,35 @@ export const ConfessionCard: React.FC<ConfessionCardProps> = ({
             <MessageCircle className="w-3.5 h-3.5 shrink-0" />
             <span>
               {confession.commentCount}{' '}
-              {confession.commentCount === 1 ? 'comment' : 'comments'}
+              <span className="hidden sm:inline">
+                {confession.commentCount === 1 ? 'comment' : 'comments'}
+              </span>
             </span>
           </button>
 
           <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+            {onOpenStory && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenStory(confession);
+                }}
+                aria-label={`Share confession #${confession.number} to Instagram Story`}
+                className="inline-flex items-center gap-1 px-2.5 min-h-[40px] sm:min-h-[34px] rounded-full text-[var(--ink)] hover:bg-[var(--ink)]/8 cursor-pointer font-semibold whitespace-nowrap"
+              >
+                <Instagram className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <span>Story</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleShare}
               aria-label={`Share confession #${confession.number}`}
-              className="inline-flex items-center gap-1 px-2.5 min-h-[40px] sm:min-h-[34px] rounded-full hover:bg-[var(--ink)]/8 hover:text-[var(--ink)] cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 min-w-[40px] sm:min-w-0 px-2.5 min-h-[40px] sm:min-h-[34px] rounded-full hover:bg-[var(--ink)]/8 hover:text-[var(--ink)] cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" />
-              <span>Share</span>
+              <span className="hidden sm:inline">Share</span>
             </button>
             <button
               type="button"
@@ -195,10 +213,10 @@ export const ConfessionCard: React.FC<ConfessionCardProps> = ({
                 onOpenReport(confession);
               }}
               aria-label={`Report confession #${confession.number}`}
-              className="inline-flex items-center gap-1 px-2.5 min-h-[40px] sm:min-h-[34px] rounded-full hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 min-w-[40px] sm:min-w-0 px-2.5 min-h-[40px] sm:min-h-[34px] rounded-full hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
             >
               <Flag className="w-3.5 h-3.5" />
-              <span>Report</span>
+              <span className="hidden sm:inline">Report</span>
             </button>
           </div>
         </div>

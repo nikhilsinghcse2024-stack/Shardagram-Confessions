@@ -12,6 +12,7 @@ interface TopPageProps {
   onToggleReaction: (confession: Confession, key: ReactionKey) => void;
   onOpenDetail: (confession: Confession) => void;
   onOpenReport: (confession: Confession) => void;
+  onOpenStory: (confession: Confession) => void;
   navigate: (route: AppRoute) => void;
 }
 
@@ -22,6 +23,7 @@ export const TopPage: React.FC<TopPageProps> = ({
   onToggleReaction,
   onOpenDetail,
   onOpenReport,
+  onOpenStory,
   navigate,
 }) => {
   const topList = useMemo(() => {
@@ -77,6 +79,7 @@ export const TopPage: React.FC<TopPageProps> = ({
                   onToggleReaction={onToggleReaction}
                   onOpenDetail={onOpenDetail}
                   onOpenReport={onOpenReport}
+                  onOpenStory={onOpenStory}
                 />
               </div>
             </li>
